@@ -25,7 +25,7 @@ export class MatchUnite {
    * (fork, 2026-12-13) b.next at the start of the battle-end pause (DELAYS.COMBAT_END): the 联防 relay the pause will
    * lead into, as planUnite plans it from the results now — its helpers' board pieces' models and the leaked enemies' —
    * so every page readies them during the pause (render/warm.js) instead of in the relay's first frames (4K Grand
-   * Alliance: 130–190 ms frames, the partner's skeletons read and posed there; docs/history/0.3.4.md §37.126). Only a
+   * Alliance: 130–190 ms frames, the partner's skeletons read and posed there; docs/history/0.4.0.md §37.484). Only a
    * hint: _afterCombat plans the relay again after the pause, from the players still in. Client combat only; one
    * broadcast, ≤ RELAY_HINT_MAX models. `planned`: a plan made already (the e2e server's forced relay).
    */

@@ -1,4 +1,4 @@
-// §37.107: 野鬃 S2's clips — Skill_2 / Skill_2_Down are the S2 mode's attack (charpack Modes/S2/Body/Attack), and the
+// §37.465: 野鬃 S2's clips — Skill_2 / Skill_2_Down are the S2 mode's attack (charpack Modes/S2/Body/Attack), and the
 // skill's start (an ActiveBuffAbility) plays no clip. Manifest metadata only; no client files or art fixtures.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';

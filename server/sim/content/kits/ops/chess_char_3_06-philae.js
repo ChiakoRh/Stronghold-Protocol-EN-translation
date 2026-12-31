@@ -116,6 +116,10 @@ export default {
             // (fork) its glow: philae_s_2's ON_APPLYING_MODIFIER (IsElementDamage) creates philae_s_2[atk]
             // (philae_skill_02_buff_02) and plays philae_skill_02_start_02 once (b.snap fxs; skills.js STATE_BUFFS)
             battle.addBuff(unit, { key: 'skill:philae_rage', mods: { atkPct: num(bb.atk) }, visible: true, fx: 'philae_s_2' });
+            // cosmetic fx (round 87): index skchr_philae_2 ON_APPLYING_MODIFIER of philae_s_2 on her.
+            // start_02 is the oneshot; buff_02 loops until the skill ends (onEnd removes this buff). No state change.
+            fx(battle, 'philaeRage', unit, { skill: 'philae:rage' });
+            fx(battle, 'philaeRageLoop', unit, { skill: 'philae:rage' });
           }
         }, { owner: unit });
       },

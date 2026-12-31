@@ -41,6 +41,7 @@ class FakeNode {
   getAttribute(k) { return this.attributes[k] ?? null; }
   removeAttribute(k) { delete this.attributes[k]; if (k.startsWith('data-')) delete this.dataset[k.slice(5)]; }
   hasAttribute(k) { return k in this.attributes; }
+  toggleAttribute(k, force) { const on = force === undefined ? !(k in this.attributes) : !!force; if (on) this.setAttribute(k, ''); else this.removeAttribute(k); return on; }
   setAttributeNS(_, k, v) { this.setAttribute(k, v); }
   removeAttributeNS(_, k) { this.removeAttribute(k); }
   addEventListener(k, f) { (this._l[k] ||= []).push(f); }
@@ -189,7 +190,7 @@ test('RulesDialog (all 5 tabs incl. Mod Z) and UpdateNews render zero raw markup
     render(html`<${UpdateNews} />`, mount);
     await flushEffects();
     const newsTxt = mount.textContent.replace(/\u2060/g, '');
-    assert.match(newsTxt, /Update 0\.3\.4-13/);
+    assert.match(newsTxt, /Update 0\.4\.2-1/);
     assert.doesNotMatch(newsTxt, RAW_MARKUP, 'raw markup leaked in UpdateNews');
   }
 

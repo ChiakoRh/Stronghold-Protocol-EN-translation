@@ -1,25 +1,48 @@
 // 「攻击力提升至 / 当次攻击的攻击力」is an attack-scale on dmg.amount (before DEF).
 // A physical hit into DEF 80 separates that reading from a post-mitigation dmg.mul.
-// (fork) Ported from upstream: the cases for operators in our default data. Upstream's 第一期 (act1autochess) cases, its
-// 规程 (Season 3) operator / enemy cases and the Season 3 动能 crossbow items are left out.
+// (fork) Ported from upstream: the cases for operators in our default data, plus upstream's 第一期 (act1autochess),
+// 规程 (Season 3) operator / enemy cases and the Season 3 动能 crossbow items.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getData } from '../../server/data.js';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { getData, loadData } from '../../server/data.js';
 import { DataSource } from '../../server/sim/simdata.js';
 import { setGameData } from '../../server/sim/content/support/index.js';
 import { mitigate } from '../../server/sim/attack/calculation.js';
-import { enemyRec, makeBattle } from '../helpers/battleHarness.js';
+import { install as installItems } from '../../server/sim/content/items/battle.js';
+import { chessRec, enemyRec, makeBattle } from '../helpers/battleHarness.js';
 
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const QUIET = Object.freeze({ warn() {}, error() {}, info() {} });
 const DEFAULT = getData({ log: QUIET });
+const ACT1 = loadData(path.join(ROOT, 'data/versions/act1autochess'), { log: QUIET });
+const REG = loadData(path.join(ROOT, 'data/versions/act3autochess-v3_1'), { log: QUIET });
 
 const DEF = 80;
 const AMT = 100;
+
+function chessId(data, charId, elite = false) {
+  const normal = Object.keys(data.chess).find((id) => {
+    const rec = data.chess[id];
+    return rec?.charId === charId && id.endsWith('_a') && (!rec.baseId || rec.baseId === id);
+  });
+  if (!normal) throw new Error(`no chess for ${charId}`);
+  if (!elite) return normal;
+  const golden = data.chess[normal].goldenId;
+  if (!golden || data.chess[golden]?.charId !== charId) throw new Error(`no elite for ${charId}`);
+  return golden;
+}
 
 function skillIndex(data, id, skillId) {
   const s = (data.chess[id].skills || []).find((x) => x && x.skillId === skillId);
   if (!s || s.index == null) throw new Error(`${id} has no ${skillId}`);
   return s.index;
+}
+
+function namedTalent(raw, i) {
+  const list = (raw?.talents ?? []).filter((t) => t && t.index !== -1);
+  return list[i]?.bb ?? {};
 }
 
 function use(t, data) {
@@ -149,5 +172,136 @@ test('百炼嘉维尔 t4: ATK against a blocked enemy is raised before DEF', (t)
   enemy.blockedBy = unit;
   const scale = unit.def.traitBb.atk_scale;
   assertPreDef('gvial2', strike(h, unit, enemy), scale);
+  finish(h);
+});
+
+test('芳汀 结构分解: ATK against a drone is raised before DEF', (t) => {
+  use(t, ACT1);
+  const id = chessId(ACT1, 'char_271_spikes', false);
+  const { h, unit, enemy } = field(ACT1, id, { tags: ['drone'] });
+  assert.equal(unit.def.charId, 'char_271_spikes');
+  assert.ok(enemy.def.tags.includes('drone'));
+  const scale = namedTalent(unit.def.raw, 0).atk_scale;
+  assertPreDef('spikes', strike(h, unit, enemy), scale);
+  finish(h);
+});
+
+test('槐琥 红眉咏春: the proc raises this attack\'s ATK before DEF', (t) => {
+  use(t, ACT1);
+  const id = chessId(ACT1, 'char_243_waaifu', false);
+  const { h, unit, enemy } = field(ACT1, id);
+  assert.equal(unit.def.charId, 'char_243_waaifu');
+  forceProc(h);
+  const scale = namedTalent(unit.def.raw, 0).atk_scale;
+  assertPreDef('waaifu', strike(h, unit, enemy), scale);
+  finish(h);
+});
+
+test('暴行 elite: ATK against a blocked enemy is raised before DEF', (t) => {
+  use(t, ACT1);
+  const id = chessId(ACT1, 'char_230_savage', true);
+  const { h, unit, enemy } = field(ACT1, id);
+  assert.equal(unit.def.charId, 'char_230_savage');
+  enemy.blockedBy = unit;
+  const scale = unit.def.raw.trait?.bb?.atk_scale;
+  assertPreDef('savage', strike(h, unit, enemy), scale);
+  finish(h);
+});
+
+test('狮蝎 隐匿的杀手: the reveal hit\'s ATK bonus is applied before DEF', (t) => {
+  use(t, ACT1);
+  const id = chessId(ACT1, 'char_215_mantic', false);
+  const { h, unit, enemy } = field(ACT1, id);
+  assert.equal(unit.def.charId, 'char_215_mantic');
+  unit.mem.manticReveal = true;
+  const scale = 1 + namedTalent(unit.def.raw, 0).atk;
+  assertPreDef('mantic', strike(h, unit, enemy), scale);
+  finish(h);
+});
+
+test('极光 S2: a frozen target takes atk_scale × base ATK, before DEF', (t) => {
+  use(t, ACT1);
+  const id = chessId(ACT1, 'char_422_aurora', false);
+  const { h, unit, enemy } = field(ACT1, id, { skillIndex: skillIndex(ACT1, id, 'skchr_aurora_2') });
+  assert.equal(unit.def.charId, 'char_422_aurora');
+  assert.equal(unit.skill.activate('test', { free: true }), true);
+  assert.equal(unit.skill.active, true);
+  enemy.s.flags.freeze = true;
+  const bb = unit.def.raw.skills.find((s) => s.skillId === 'skchr_aurora_2').bb;
+  const scale = bb.atk_scale / (1 + bb.atk);
+  assertPreDef('aurora', strike(h, unit, enemy), scale);
+  finish(h);
+});
+
+test('乌有 出其不意: the ambush attack\'s ATK is raised before DEF', (t) => {
+  use(t, REG);
+  const id = chessId(REG, 'char_455_nothin', false);
+  const { h, unit, enemy } = field(REG, id);
+  assert.equal(unit.def.charId, 'char_455_nothin');
+  unit.mem.nothinAmbush = true;
+  const scale = namedTalent(unit.def.raw, 0).atk_scale;
+  assertPreDef('nothin', strike(h, unit, enemy), scale);
+  finish(h);
+});
+
+test('战线推进者: the first attack after a block raises ATK before DEF', (t) => {
+  use(t, REG);
+  const src = {
+    ...REG,
+    enemies: {
+      ...REG.enemies,
+      armor: enemyRec({ key: 'armor', hp: 1e6, def: DEF, speed: 0, atk: 0 }),
+    },
+  };
+  const h = makeBattle({
+    data: new DataSource(src), seed: 1, autoFinish: false, timeLimit: 8,
+    units: [{ uid: 1, chessId: 'chess_char_1_01_a', row: 10, col: 4 }],
+  });
+  h.step();
+  const chg = h.spawn('enemy_1406_chghmr', { pos: [10, 6] });
+  const enemy = h.spawn('armor', { pos: [10, 5] });
+  assert.ok(chg.mem.ab?.list?.length, '战线推进者 kit');
+  h.b.emit('blocked', { blocker: h.unit(1), enemy: chg });
+  const sheltr = chg.mem.ab.t['DmgUp.sheltr_atk_scale'];
+  const atk = chg.mem.ab.sk.PowerHit.bb.atk;
+  assertPreDef('chghmr', strike(h, chg, enemy), sheltr * (1 + atk));
+  finish(h);
+});
+
+function itemScale(id) {
+  const rec = REG.items[id];
+  const buff = (rec?.buffs || []).find((b) => (b.bbStr && b.bbStr.key) === 'act3autochess_equip_acarm150_global_buff');
+  if (!buff) throw new Error(`${id} has no acarm150 buff`);
+  return buff.bb.atk_scale;
+}
+
+function itemField(itemId) {
+  const h = makeBattle({
+    content: 'lite', extraContent: [installItems],
+    seed: 1, autoFinish: false, timeLimit: 8,
+    defs: {
+      chess: { t_op: chessRec({ id: 't_op', profession: 'SNIPER', stats: { atk: 500, def: 0, maxHp: 2000 } }) },
+      enemies: { armor: enemyRec({ key: 'armor', hp: 1e6, def: DEF, speed: 0, atk: 0 }) },
+    },
+    units: [{ uid: 1, chessId: 't_op', row: 10, col: 4, items: [itemId] }],
+  });
+  h.step();
+  forceProc(h);
+  return { h, unit: h.unit(1), enemy: h.spawn('armor', { pos: [10, 5] }) };
+}
+
+test('动能单手弩: the proc raises that attack\'s ATK before DEF', (t) => {
+  use(t, REG);
+  const id = 'chess_item_4_13_e_a';
+  const { h, unit, enemy } = itemField(id);
+  assertPreDef('acarm150', strike(h, unit, enemy), itemScale(id));
+  finish(h);
+});
+
+test('动能轰击弩: the shared acarm150 proc raises ATK before DEF', (t) => {
+  use(t, REG);
+  const id = 'chess_item_6_08_e_a';
+  const { h, unit, enemy } = itemField(id);
+  assertPreDef('acarm150 fused', strike(h, unit, enemy), itemScale(id));
   finish(h);
 });

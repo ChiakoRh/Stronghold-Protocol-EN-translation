@@ -73,7 +73,9 @@ import { installDeviceSupport, useFullscreen, useScreenWakeLock } from './ui/dev
 import { isCombatPhase } from './ui/gameLogic/phases.js';
 import { registerImportedAssetWorker } from './assetCache.js';
 import { LoadoutHost } from './screens/loadout.js';
+import { ThemeScreenHost } from './screens/themeScreen.js';
 import { StatsHost, useStatsOpen } from './screens/stats.js';
+import { LobbyPluginHost } from './ui/pluginTag.js';
 import { CoveredVersionVote } from './ui/versionVote.js';
 import { installRehearsal } from './battle/rehearsal.js';
 import { installBotHost } from './battle/botHost.js';
@@ -91,9 +93,10 @@ import { initLang, useLang, tickerText } from './ui/lang.js';
 import { t, N_, translateWire } from '../../shared/i18n.js';
 import { recordError, installTrafficMeter } from './diag.js';
 import { GEN, genUrl, goHome, RETIRED_FLAG } from './gen.js';
-import { installContent, installContentSet } from './content.js';
+import { installContent, installContentSet, installLobbyPlugins } from './content.js';
 import { cosmetics } from './cosmetics.js';
-import { sanitizeVersions, roomVersion, isDefaultVersion, matchFrameVersion } from './versions.js';
+import { sanitizeVersions, roomVersion, isDefaultVersion, matchFrameVersion, musicSeason, seasonOf, startupVersion, REGULATION_SEASON } from './versions.js';
+import { acceptedSpectatorSeats } from '../../shared/constants.js';
 
 const RESTORE_GRACE_MS = 1500;
 const JOIN_DELAY_MS = 350;
@@ -238,6 +241,8 @@ function onWelcome(msg) {
     largeRooms: msg.largeRooms === true,
     // the official versions the server enables (protocol §2; absent: the switch is off — versions.js)
     versions: sanitizeVersions(msg.versions),
+    // Absent or unusable: null, and the lobby hint falls back to MAX_SPECTATORS (an old server).
+    maxSpectators: acceptedSpectatorSeats(msg.maxSpectators),
   });
   welcomeAt = Date.now();
 
@@ -362,13 +367,31 @@ function wireNet() {
     const known = Object.hasOwn(CLOSE_REASON, String(msg.reason)) ? CLOSE_REASON[msg.reason] : null;
     toast(known ? t(known) : typeof msg.reason === 'string' && msg.reason.length < 60 ? t('同盟已关闭：{reason}', { reason: msg.reason }) : t('同盟已关闭'), 'warn');
   });
-  net.on('m.public', (msg) => { matchAt = Date.now(); store.patch('match', { public: squadView(payload(msg), store.get().me.playerId) }); maybeFinishRestore(); });
+  net.on('m.public', (msg) => {
+    matchAt = Date.now();
+    const pub = squadView(payload(msg), store.get().me.playerId);
+    const prev = store.get().match.public;
+    // 「同盟盟约速查」 (g.peek) belongs to the current round / phase only (peek.js drops subscriptions at that
+    // boundary): the cached roster must not outlive it, or a stale prep roster would show as live data
+    const rollover = !!prev && (prev.phase !== pub.phase || prev.round !== pub.round);
+    store.patch('match', { public: pub, ...(rollover ? { peek: null } : {}) });
+    maybeFinishRestore();
+  });
   net.on('m.private', (msg) => { matchAt = Date.now(); store.patch('match', { private: payload(msg) }); });
   net.on('m.layer', (msg) => {
     const s = store.get();
     if (selectRoute(s) === 'game' && msg.playerId === s.me?.playerId) audio.layerGain(msg.bondId, msg.add);
   });
   net.on('m.field', (msg) => store.patch('match', { field: payload(msg) }));
+  // 「同盟盟约速查」（g.peek）：不带 seat 为整表快照；带 seat 为单席替换（`ops: []` 即清空）
+  net.on('m.peek', (msg) => {
+    const prev = store.get().match.peek || {};
+    if (typeof msg.seat !== 'string') {
+      store.patch('match', { peek: (msg.ops && typeof msg.ops === 'object') ? msg.ops : {} });
+      return;
+    }
+    store.patch('match', { peek: { ...prev, [msg.seat]: Array.isArray(msg.ops) ? msg.ops : [] } });
+  });
   net.on('m.result', (msg) => {
     const res = payload(msg);
     store.patch('match', { result: res });
@@ -482,9 +505,11 @@ function App() {
   useLang(); // a language switch re-renders the whole tree in place
   const [error, resetError] = useErrorBoundary((err) => console.error('[ui] screen crashed', err));
   const Screen = SCREENS[route] || LobbyScreen;
+  // the backdrop comes after the screen (its z-index keeps it under): theme.css hides it under a screen that paints all of
+  // itself with a sibling rule (§37.413)
   return html`<div class="app-root">
-    <div class="app-bg" aria-hidden="true"></div>
     ${error ? html`<${ScreenCrashed} error=${error} reset=${resetError} />` : html`<${Screen} key=${route} />`}
+    <div class="app-bg" aria-hidden="true"></div>
     <${TrustedNotice} />
     <${ConnectionBanner} />
     <${MaintenanceBar} />
@@ -495,7 +520,9 @@ function App() {
     <${GuideHost} />
     <${ReleaseNotesHost} />
     <${LoadoutHost} />
+    <${LobbyPluginHost} />
     <${StatsHost} />
+    <${ThemeScreenHost} />
     <${VoteOverOverlays} />
   </div>`;
 }
@@ -594,6 +621,11 @@ async function boot() {
   });
   soloQueue.subscribe((q, old) => { if (old?.queued && !q.queued) setTimeout(() => regions.settle(), 500); });
   installStatsRecorder(store); // follows the match on screen, so a 放弃模拟 can be recorded (ui/stats.js)
+  // Register content-set sync before the pref syncs so room.contentReady is always sent before room.loadout / room.diy
+  // when entering a room whose modded/version content set is already ready from lobby preview.
+  installContent({ toast });
+  installContentSet({ toast });
+  installLobbyPlugins({ net, toast });
   installPresence();
   installSoloQueue();
   // the loadout / 干员持有 / 自选 settings by operator, shown for the data on screen (DESIGN §35.23; a v1 store migrates)
@@ -608,10 +640,6 @@ async function boot() {
   // 名片干员 (PR #643 split 6): the operator on this browser's seat card (room.card, ui/seatArt.js cardStore) — after every
   // welcome, pick and content change, with the engine's retries (the room screen only reads and sets the pick)
   installCardSync({ net });
-  // the room's cosmetic plugins and the player's own over the art manifest (content.js; nothing is fetched without them)
-  installContent({ toast });
-  // a room with gameplay plugins: its content set downloaded, checked and shown (content.js — DESIGN §32.6)
-  installContentSet({ toast });
   // A bot prep's layout rehearsal the server offers this host's browser (DESIGN §14, SP_BOT_REHEARSAL=host on the
   // server): a same-origin module Worker simulates the candidates off the main thread and answers with its pick; a
   // browser that cannot run one answers `error` and the server rehearses itself. Nothing happens while the server
@@ -622,15 +650,23 @@ async function boot() {
   net.attachBrowserHooks();
   // Audio: unlock on first gesture, BGM follows the route / match phase (js/audio.js).
   // a cosmetic plugin's sound that will not load falls back like its art (content.js, DESIGN §32 P1a)
-  installAudio({ getManifest: () => data.get('assets'), subscribe: store.subscribe, getState: store.get, selectRoute, settings: settingsStore.get(),
+  installAudio({ getManifest: () => data.get('assets'), subscribe: store.subscribe, getState: store.get, selectRoute, seasonOf: musicSeason, settings: settingsStore.get(),
     onFailed: (url) => cosmetics.fail(url) });
-  // …and the music follows the art: the screen's track again when the cosmetic layers change its URLs
+  // …and the music follows the art: the screen's track again when the cosmetic layers change its URLs.
+  // installAudio runs before assets load, so the seasons key is chosen again once the manifest is in: a version id
+  // only when that file lists audio.seasons[<id>] (versions.js musicSeason). A missing file leaves the key alone.
   cosmetics.subscribe(() => audio.refreshBgm());
   // (fork) 设置「匹配提示音」: a sound as the briefing opens (solo queue, room start or matchmaking alike), through an
   // <audio> element so a Doctor in another tab hears it too
   store.subscribe((s, prev) => {
     if (s.match?.public?.phase === PHASE.INFO_CHECK && prev?.match?.public?.phase !== PHASE.INFO_CHECK
       && settingsStore.get().matchAlert) audio.alert('matchSucceed');
+  });
+  data.subscribe((name) => {
+    if (name !== 'assets') return;
+    const manifest = data.get('assets');
+    if (!manifest || typeof manifest !== 'object') return;
+    audio.setSeason(musicSeason(store.get(), manifest));
   });
   // 自定义大厅背景与音乐 (ui/lobbyMedia.js): the player's own files of this browser, the music from the title on
   installLobbyMedia();
@@ -655,16 +691,22 @@ async function boot() {
     splash.classList.add('is-done');
     setTimeout(() => splash.remove(), 300);
   }
-  // the event's entry animation before the title screen (ui/entryFilm.js); never over a restored match. (fork) In the same
+  // the entry animation before the title screen (ui/entryFilm.js): 盟约's film, or for a 规程 start (versions.js
+  // startupVersion) 规程's own opening (ui/regulationFilm.js); never over a restored match. (fork) In the same
   // tick as the first render: its cover is up before the title can show. What the opening needs loads first; anything for
   // later waits for `openingLoaded` (owner 2026-11-07: first the things the game needs now, then the rest).
-  const filmOptions = { skip: () => selectRoute(store.get()) === 'game' };
+  // `entryFilm` settles once the film has decided: its overlay is up by then, or none comes this page load (the browser
+  // tests get past it before their first click: test/e2e/client.mjs passEntryFilm)
+  const filmOptions = {
+    skip: () => selectRoute(store.get()) === 'game',
+    regulation: () => seasonOf(startupVersion(store.get())) === REGULATION_SEASON,
+  };
   const openingLoaded = playEntryFilm(filmOptions)
     .catch((err) => console.warn('[app] entry film unavailable', err));
   watchTitleReturns(filmOptions); // (fork) again on every return to the login screen
   openingLoaded.then(warmBattleScripts);
   afterOpening(openingLoaded); // (fork) the room cards' animated illustrations wait for the film's files (ui/dynCards.js)
-  globalThis.__SP__ = { store, net, regions, data, version: 1 };
+  globalThis.__SP__ = { store, net, regions, data, entryFilm: openingLoaded, version: 1 };
   // Settings ▸ Preload assets: a preload that is on resumes a few seconds after the opening's files (resources/index.js)
   installPreload(openingLoaded);
   // A page keeps the modules it imported at load time for its whole lifetime, so a deploy cannot reach an open tab

@@ -18,6 +18,7 @@
 //                                                       renderer sorting before them, behindUnits)
 //   fx.linkLines(from, to)                              the game's end points of its LineRenderers (a chain, a rope);
 //                                                       a world-space line draws nothing before (placeholders)
+//   fx.setLinePath(points)                              the same lines as one polyline (谬因 S2); the same array is applied once
 //   fx.done                                             finished and its linger (`_delayToFinish`) over: recycle it
 //
 // Lifecycle (ParticleEffect / ProjectileEffect): the content starts after `_delayToPlay` — (fork) unless holdParticles()
@@ -25,7 +26,8 @@
 // becomes active (FxDelay, an m_IsActive clip curve, or the start) and it has playOnAwake (or a playing parent system at
 // the start: Unity plays child systems with their parent); sub-emitter systems only play for their parent. The effect
 // is finished when every non-looping system has ended with no live particle, the non-looping clips have ended and the
-// trails have faded; a looping effect (`_isLoop`, a looping system or clip) runs until `stop()`. `_maxLifetime` ends it
+// trails have faded; a looping effect (`_isLoop`, a looping system or clip) runs until `stop()`. MapEffect is held by
+// its map even when its particle systems finish: its static meshes can keep scrolling. `_maxLifetime` ends it
 // early; `_inactiveOnFinish` nodes hide when it finishes — at its stop() (a projectile's arrival) or when its content
 // has ended — and stay hidden through the `_delayToFinish` linger; `stop({ hit: true })` hides a projectile's
 // `_inactiveOnHit` nodes at once. The light tier (精簡) applies FxLODSetting (`_disableObjects` removed, the
@@ -97,7 +99,7 @@ export function compileEffect(desc, lib = {}) {
     ps: new Array(n).fill(null), psr: new Array(n).fill(null), mesh: new Array(n).fill(null), skinned: new Array(n).fill(null),
     trail: new Array(n).fill(null), line: new Array(n).fill(null), subNodes: new Set(), hasPsAncestor: new Uint8Array(n),
     clips: (Array.isArray(desc?.clips) ? desc.clips : []).map(compileClip), animators: [],
-    pe: null, proj: null, fxDelay: new Map(), tweeners: [], uvRot: [], lod: null, follow: null, direction: null,
+    pe: null, proj: null, mapEffect: null, fxDelay: new Map(), tweeners: [], uvRot: [], lod: null, follow: null, direction: null,
     onPlay: [], onFinish: [], switchable: null, stackSwitch: null, colorMod: null, pause: null, pauses: [], materials: [], lite: [],
     textures: Array.isArray(desc?.textures) ? desc.textures : [], meshes: Array.isArray(desc?.meshes) ? desc.meshes : [],
     stats: desc?.stats || {}, refs: Array.isArray(desc?.refs) ? desc.refs : [],
@@ -162,6 +164,7 @@ export function compileEffect(desc, lib = {}) {
       const f = isObj(b.fields) ? b.fields : {};
       switch (b.class) {
         case 'ParticleEffect': case 'EmptyEffect': if (!def.pe && i === 0) def.pe = f; else if (!def.pe) def.pe = f; break;
+        case 'MapEffect': def.mapEffect = f; break;
         case 'ProjectileEffect': def.proj = f; break;
         // (fork) FlipViaProjectileDirection `_flipYWhenLeft` (official client dump: Effect.Behaviour, FLIP_Y_ROTATION):
         // a projectile flying left is flipped so its art stays upright, as `_flipIfLeft` mirrors it — only
@@ -270,7 +273,7 @@ export function compileEffect(desc, lib = {}) {
   // 0x12A1CE0 (StartCoroutine 0x12A1EAC), <_DelayToActiveGameObject>d__125.MoveNext 0x12AF670 (SetActiveIfNecessary
   // false 0x12AF6E7, WaitForSeconds(delayRuntime) 0x12AF71F, true 0x12AF783), Effect.UpdatePlaybackSpeed 0x12A3440
   // (delayRuntime = delayTime / playbackSpeed, divss 0x12A359D)]
-  for (const c of Array.isArray((def.pe || def.proj)?._subFXDelayConfigs) ? (def.pe || def.proj)._subFXDelayConfigs : []) {
+  for (const c of Array.isArray((def.pe || def.proj || def.mapEffect)?._subFXDelayConfigs) ? (def.pe || def.proj || def.mapEffect)._subFXDelayConfigs : []) {
     const nd = c?.transform?.node, d = num(c?.delayTime, 0);
     if (Number.isInteger(nd) && nd >= 0 && nd < n && d > 0 && !def.fxDelay.has(nd)) def.fxDelay.set(nd, d);
   }
@@ -292,7 +295,7 @@ export function compileEffect(desc, lib = {}) {
     }
     if (first >= 0) for (let i = 0; i < n; i++) for (let j = i, g = 0; j >= 0 && g < 64; j = def.parent[j], g++) if (j === first) { def.mainPs[i] = 1; break; }
   }
-  const pe = def.pe || def.proj || {};
+  const pe = def.pe || def.proj || def.mapEffect || {};
   def.delayToPlay = Math.max(0, num(pe._delayToPlay, 0));
   def.randomDelay = Math.max(0, num(pe._randomPlayDelay, 0));
   def.delayToFinish = Math.max(0, num(pe._delayToFinish, 0));
@@ -325,13 +328,13 @@ export function compileEffect(desc, lib = {}) {
   const so = nodes.find((nd) => nd && nd.name === 'static_offset' && nd.parent === (Number.isInteger(desc?.root) ? desc.root : 0));
   def.back = !!so && Array.isArray(so.pos) && num(so.pos[2], 0) > 0;
   // (fork) a mesh under the root's static_offset authored behind its unit on its own: its node lies deeper in the board
-  // than the root (z > 0 in the root's frame) though the static_offset does not — Unity sorts each renderer by its own
+  // than the root (z > 0 in the root's frame) though the static_offset does not - Unity sorts each renderer by its own
   // distance, so an order-0 mesh there is drawn before the unit too (Mostima's Ethereal Harmony S3 castle at z +0.075
   // covered her and the units around her, hotfix 2026-11-10)
   const soIdx = so ? nodes.indexOf(so) : -1;
   const underSo = (i) => { for (let j = def.parent[i], g = 0; j >= 0 && g < 64; j = def.parent[j], g++) if (j === soIdx) return true; return false; };
   for (let i = 0; i < n; i++) if (def.mesh[i]) def.mesh[i].back = soIdx >= 0 && underSo(i) && nodeDepth(def, i, rootIdx) > 1e-3;
-  def.loops = def.isLoop || def.ps.some((p) => p && p.looping && p.playOnAwake !== false) || def.animators.some((a) => def.clips[a.clip]?.loop);
+  def.loops = def.isLoop || !!def.mapEffect || def.ps.some((p) => p && p.looping && p.playOnAwake !== false) || def.animators.some((a) => def.clips[a.clip]?.loop);
   def.material = (i, lite) => {
     const list = lite ? def.lite : def.materials;
     if (list[i] === undefined) list[i] = desc?.materials?.[i] ? compileMaterial(desc.materials[i], { lite }) : null;
@@ -361,6 +364,7 @@ export class Effect {
     this.hier = new Uint8Array(n);                     // active in hierarchy this frame
     this.prevHier = new Uint8Array(n);
     this.actAt = new Float32Array(n).fill(-1);         // content time a node became active in hierarchy
+    this.animState = null;                             // node → { clip, start }: playClip's state (a board trap's Animator)
     this.world = Array.from({ length: n }, () => mat4());
     this.forcedOff = new Uint8Array(n);                // hidden for good (_inactiveOnHit / _inactiveOnFinish / LOD)
     this.matOv = new Map();                            // node → { prop: number | number[] } material overrides
@@ -442,6 +446,7 @@ export class Effect {
     const def = this.def, n = def.n;
     this.loc.set(def.base);
     this.act.set(def.activeBase);
+    this.animState = null;
     this.hier.fill(0); this.prevHier.fill(0); this.actAt.fill(-1); this.forcedOff.fill(0);
     this.matOv.clear(); this.rendOv.clear(); this.trails.clear(); this.linePts.clear();
     this.anchor[0] = this.anchor[1] = this.anchor[2] = 0;
@@ -560,6 +565,26 @@ export class Effect {
       p[0][0] = from[0]; p[0][1] = from[1]; p[0][2] = from[2];
       p[1][0] = to[0]; p[1][1] = to[1]; p[1][2] = to[2];
     }
+    this._linePath = null;
+    return this;
+  }
+
+  /**
+   * Replace every LineRenderer's points with one polyline (world space, Unity frame). A two-point rope stays on
+   * linkLines. The same `points` array is applied once; a later call with a new array replaces it. Fewer than two
+   * points leaves the line as it was.
+   */
+  setLinePath(points) {
+    if (!Array.isArray(points) || points.length < 2 || this._linePath === points) return this;
+    const copy = [];
+    for (let k = 0; k < points.length; k++) {
+      const q = points[k];
+      if (!q) return this;
+      copy.push([Number(q[0]) || 0, Number(q[1]) || 0, Number(q[2]) || 0]);
+    }
+    this._linePath = points;
+    const def = this.def;
+    for (let i = 0; i < def.n; i++) if (def.line[i]) this.linePts.set(i, copy);
     return this;
   }
 
@@ -653,6 +678,33 @@ export class Effect {
   }
 
   /** Remove at once. */
+  /**
+   * Switch an Animator / Animation node to clip `clip` (an index into def.clips) from now on, as a state machine does
+   * (render/vfx/boardTrap.js drives 可露希尔's shop trap this way). The clip time restarts at 0; the effect then lives
+   * until stop() like a looping one. Unity's state blend (`m_TransitionDuration`) is not reproduced: the switch is a cut.
+   * @param {number} node @param {number} clip
+   */
+  playClip(node, clip) {
+    if (!this.def.clips[clip]) return false;
+    if (!this.animState) this.animState = new Map();
+    this.animState.set(node, { clip, start: Math.max(0, this.ctime) });
+    return true;
+  }
+
+  /** Seconds the node's current clip has played (playClip's state, else since the node became active), or −1. */
+  clipTime(node) {
+    const st = this.animState?.get(node);
+    if (st) return Math.max(0, this.ctime - st.start);
+    return this.actAt[node] >= 0 ? Math.max(0, this.ctime - this.actAt[node]) : -1;
+  }
+
+  /** Hide a node and everything under it for good (a prefab's unused facing variant). */
+  hideNode(node) {
+    if (node < 0 || node >= this.def.n) return;
+    this.forcedOff[node] = 1;
+    this.act[node] = 0;
+  }
+
   kill() {
     this.state = 'done';
     for (const s of this.sys) if (s) s.clear();
@@ -769,8 +821,14 @@ export class Effect {
     for (const a of def.animators) {
       if (!this.hier[a.node]) { if (this.animOv) this.animOv.delete(a.node); continue; }
       const ov = this.animOv && this.animOv.get(a.node);
-      const c = def.clips[ov ? ov.clip : a.clip];
-      if (c) sampleClip(c, ct - (ov ? ov.at : Math.max(0, this.actAt[a.node])), this._sink());
+      if (ov) {
+        const c = def.clips[ov.clip];
+        if (c) sampleClip(c, ct - ov.at, this._sink());
+      } else {
+        const st = this.animState?.get(a.node);
+        const c = def.clips[st ? st.clip : a.clip];
+        if (c) sampleClip(c, ct - (st ? st.start : Math.max(0, this.actAt[a.node])), this._sink());
+      }
     }
     // a clip may have toggled nodes: recompute activity
     if (def.animators.length) {
@@ -982,6 +1040,7 @@ export class Effect {
     if (!busy && this.state === 'play' && this.psWait > 0 && !this.psGo) busy = true; // holdParticles: still to start
     if (!busy && this.state === 'play') {
       for (const a of def.animators) {
+        if (this.animState?.has(a.node)) { busy = true; break; }
         const c = def.clips[a.clip];
         if (!c) continue;
         if (c.loop) { busy = true; break; }
@@ -992,7 +1051,9 @@ export class Effect {
         const dur = def.maxLifetime > 0 ? def.maxLifetime : num(def.stats.duration, 0) || 1;
         if (ct < dur) busy = true;
       }
-      if (!busy && def.isLoop && this.state === 'play') busy = true; // a looping effect waits for stop()
+      // MapEffect's static renderers live with the tile, independently of finite or renderer-disabled PS children.
+      // Keeping the instance does not restart emission or rewind its material clock.
+      if (!busy && (def.isLoop || def.mapEffect)) busy = true;
     }
     if (def.maxLifetime > 0 && ct >= def.maxLifetime) busy = false;
     if (!busy) this._finish();

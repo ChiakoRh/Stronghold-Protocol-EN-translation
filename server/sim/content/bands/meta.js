@@ -19,7 +19,7 @@
 //                                                               shop: onBuy — a free pick / grant never uses it up)
 //   band_cost_coin_reach_cnt_gain_chess_from_pool      潘格尼尼 once coin_cnt funds spent in total: 1 chess of pool (elite 拉特兰 ≥ T4)
 //   round_start_bond_check_gain_layer                  余       round start of `round`: exactly factioncount active bonds → +count1, else each active +count2
-//                                                               — never to a bond without layers (noStack; the owner's decision of 2026-10-08)
+//                                                               — skips noStack in every version (规程 common rule; covenant 余 decision 2026-10-08)
 //   up_shop_add_special_goods {count,choice,pool}      凯瑟琳   every level-up: pick 1 of `count` items of pool (free)
 //   coin_carry_over {capital,interest,max}             坎诺特   leftover ≥ capital at round start → +min(max, ⌊left/capital⌋×interest) income
 //   round_start_all_player_change_enemy_2              鸭爵     global: every alive player's battle from `round` (own + teammates;
@@ -75,8 +75,16 @@ function roundCounter(ctx, key) {
 }
 const bumpRound = (ctx, key, n = 1) => { roundCounter(ctx, key); return ctx.incCounter(key, n); };
 
-/** Grant a chess or an item by id. */
+/**
+ * Grant a chess or an item by id. Official `bbStr.type` selects the table when the row names one:
+ * `char` is an operator (hand, then the same overflow queue as every other operator grant),
+ * `equip` / `trap` are items. Every typed row in the built seasons agrees with the id lookup below
+ * (item table first, then chess), so a missing type keeps that lookup.
+ */
 function grant(ctx, id, opts = {}) {
+  const type = opts.type;
+  if (type === 'char') return ctx.gd.chess(id) ? ctx.grantChess(id, opts) : null;
+  if (type === 'equip' || type === 'trap') return ctx.gd.item(id) ? ctx.grantItem(id, opts) : null;
   if (ctx.gd.item(id)) return ctx.grantItem(id, opts);
   if (ctx.gd.chess(id)) return ctx.grantChess(id, opts);
   return null;
@@ -129,7 +137,7 @@ K.prep_finish_char_bond_add_layer = (ps) => ({
     }
     for (const t of [...byTier.keys()].sort((a, b) => a - b)) {
       const p = ctx.rng.pick(byTier.get(t));
-      for (const b of metaBonds(ctx, p)) ctx.addLayers(b, n, { requireActive: false, reason: 'band' });
+      for (const b of metaBonds(ctx, p)) ctx.addLayers(b, n, { requireActive: ctx.data?.config?.version?.family === 'regulation', reason: 'band' });
     }
   },
 });
@@ -172,7 +180,7 @@ K.preparation_start_gain_chess_from_round = (ps, bandId) => ({
     for (const p of ps) {
       const id = p.chess ?? p.chess_id;
       if (ctx.round !== namedRound(ctx, p, bandId) || !id) continue;
-      for (let k = 0; k < timesOf(p.count, 1); k++) grant(ctx, id, { requirePool: false, source: 'band' });
+      for (let k = 0; k < timesOf(p.count, 1); k++) grant(ctx, id, { requirePool: false, source: 'band', type: p.type });
     }
   },
 });
@@ -183,7 +191,7 @@ K.preparation_start_gain_chess_every_n_round = (ps) => ({
       const n = int(p.round, 0);
       const id = p.chess ?? p.chess_id;
       if (n <= 0 || ctx.round % n !== 0 || !id) continue;
-      for (let k = 0; k < timesOf(p.count, 1); k++) grant(ctx, id, { source: 'band' });
+      for (let k = 0; k < timesOf(p.count, 1); k++) grant(ctx, id, { source: 'band', type: p.type });
     }
   },
 });
@@ -233,10 +241,20 @@ K.up_shop_next_refresh_must_present_bond_char = (ps) => ({
     const p = ps[0];
     if (!list(p.lvlist).map(Number).includes(ev.level)) return;
     ctx.incCounter('band:pepe:special', 1);
+    // The official text grants the charge at the upgrade ("至2、4和6级后，获得1次特殊刷新"), and the official
+    // shop ctrl lights its refresh button from the pending charge (`_specToggle` ← C# `ShopData.specialRefresh`,
+    // i.e. our `specialRefreshArmed` / `isSpecRefresh`), so the button shows the special state on the upgrade
+    // itself; only the roll waits for the next manual refresh. Without this arm the button stayed normal until
+    // the refresh had already spent the charge.
+    if (typeof ctx.armSpecialRefresh === 'function') ctx.armSpecialRefresh();
   },
   onRefresh(ctx) {
     if (ctx.counter('band:pepe:special') <= 0) return;
     ctx.incCounter('band:pepe:special', -1);
+    // The slot rewrite below is this roll's special refresh. rollShop already advanced refreshSeq, so
+    // mark it after the normal reroll and the client picks whole_card_refresh_special (do not re-roll
+    // or charge again here).
+    if (typeof ctx.markSpecialRefresh === 'function') ctx.markSpecialRefresh();
     const bond = ps[0].bond;
     const slots = ctx.shopSlots();
     for (const i of chessSlots(ctx)) {
@@ -254,7 +272,7 @@ K.gain_bond_char_per_round = (ps, bandId) => ({
     const r0 = namedRound(ctx, p, bandId, 1), every = Math.max(1, int(p.preround, 1));
     if (ctx.round < r0 || (ctx.round - r0) % every !== 0) return;
     for (let k = 0; k < timesOf(p.count, 1); k++) {
-      const id = rollBond(ctx, p.bond, { anyTier: true });
+      const id = rollBond(ctx, p.bond, { anyTier: ctx.data?.config?.version?.family !== 'regulation' });
       if (id) ctx.grantChess(id, { source: 'band' });
     }
   },
@@ -284,11 +302,9 @@ K.band_cost_coin_reach_cnt_gain_chess_from_pool = (ps) => ({
 });
 
 /**
- * 余 【文火慢炖】 「第8回合开始时，若仅激活了1个盟约，使其增加36层；否则使所有已激活盟约增加12层」. The owner's decision of 2026-10-08
- * overrides PRTS here (下半/PRTS盟约记录: layers of a bond that shows none 「仍然对其生效」): a bond without layers — bonds.json
- * `noStack`: 绝技, 独行, 调和, 协防干员 — gets none. The count stays the sentence's (every active bond), so one active bond
- * that is such a bond means nothing is added, and with two active bonds a layered one still gets count2. Only this
- * strategy: 协防's 「使所有已激活的盟约层数」 (bonds/addon/meta.js) and 华法琳's 【重点监护】 keep adding to every bond they name.
+ * 余 【文火慢炖】 「第8回合开始时，若仅激活了1个盟约，使其增加36层；否则使所有已激活盟约增加12层」.
+ * noStack bonds remain in the active-bond count, but receive no layers (规程 common rule; covenant 余 decision 2026-10-08).
+ * With one active noStack bond nothing is added; with two active bonds a stacking one still gets count2.
  */
 K.round_start_bond_check_gain_layer = (ps, bandId) => ({
   onRoundStart(ctx) {
@@ -392,7 +408,9 @@ K.refresh_shop_count_gain_coin_bond_char_chess = (ps) => ({
     const p = ps[0];
     const every = int(p.refresh_count, 0);
     if (every <= 0) return;
-    if (ctx.incCounter('band:chiave:refreshes', 1) % every !== 0) return;
+    const refreshes = ctx.data?.config?.version?.family === 'regulation'
+      ? ctx.roundStats().refreshes : ctx.incCounter('band:chiave:refreshes', 1);
+    if (refreshes % every !== 0) return;
     if (roundCounter(ctx, 'band:chiave') >= int(p.max_count, Infinity)) return;
     const id = rollBond(ctx, p.bond);
     if (id && ctx.grantChess(id, { source: 'band' })) bumpRound(ctx, 'band:chiave');
@@ -409,6 +427,10 @@ K.preparation_start_add_special_goods_every_n_round = (ps) => ({
     for (let k = 0; k < choices && ids.length; k++) ctx.offerItems(ids, { source: 'band' });
   },
 });
+
+K.shop_up_bond_refresh_once = K.up_shop_next_refresh_must_present_bond_char;
+K.buy_bond_char_gain_coin = K.round_start_gain_coin_by_bond_char_chess_buy;
+K.round_buy_bond_char_price = K.first_buy_in_round_char_price_change;
 
 // ---------------------------------------------------------------------------------------------------------------
 // 鸭爵 “神秘顾客”: "从第5回合起，你和队友遭遇的部分敌人可能会替换为<鸭爵><高普尼克><流泪小子><圆仔>，击倒这些敌人者获得1资金奖励
@@ -452,8 +474,9 @@ const DUCK_KINDS = new Set(['normal', 'boss', 'hidden']);
 /** Boss-field column between the left ('L') and the right ('R') player's half (the goals are at cols 2–3 / 17). */
 const BOSS_MID_COL = (GEO.BOSS_RECT.c0 + GEO.BOSS_RECT.c1) / 2;
 
-function duckParams(bandId = DUCK_BAND) {
-  for (const b of buffsOf(bandRecord(bandId))) if (b.key === 'round_start_all_player_change_enemy_2') return b.p;
+function duckParams(bandId = DUCK_BAND, commandEffectId = null) {
+  const record = commandEffectId ? gameData().effects?.[commandEffectId] : bandRecord(bandId);
+  for (const b of buffsOf(record)) if (b.key === 'round_start_all_player_change_enemy_2') return b.p;
   return null;
 }
 
@@ -578,7 +601,8 @@ export function duckReplace(ctx, spawns, p, ownerPlayerId, { routes = null, side
  * `…:by:<holderId>`): a player's swaps from one draw are one kind.
  */
 export function duckHolders(ctx) {
-  const holds = (t) => (t.gd.band(t.bandId())?.effectRef ?? t.bandId()) === DUCK_BAND;
+  const holds = (t) => duckParams(t.bandId(), t.commandEffectId) !== null
+    || (t.gd.band(t.bandId())?.effectRef ?? t.bandId()) === DUCK_BAND;
   const seatOf = (t) => (Number.isInteger(t.seat) ? t.seat : Infinity);
   return [ctx, ...ctx.teammates()].filter(holds)
     .sort((a, b) => seatOf(a) - seatOf(b) || (String(a.playerId) < String(b.playerId) ? -1 : String(a.playerId) > String(b.playerId) ? 1 : 0));
@@ -598,7 +622,7 @@ const duckGlobal = {
     const taken = new Set();
     const picks = [];
     holders.forEach((holder, j) => {
-      const p = duckParams(holder.bandId());
+      const p = duckParams(holder.bandId(), holder.commandEffectId);
       if (!p || ctx.round < namedRound(ctx, p, DUCK_BAND, 1)) return;
       const by = j === 0 ? '' : `:by:${holder.playerId}`;
       const rng = seeded ? createRng(ctx.seedFor(`duck:${ctx.round}${by}`)) : ctx.rng;
@@ -625,9 +649,9 @@ function merge(parts) {
 }
 
 /** Hooks of one band (null when it has no prep effect). */
-export function bandMetaHandler(bandId) {
+export function bandMetaHandler(bandId, record = bandRecord(bandId)) {
   const groups = new Map();
-  for (const b of buffsOf(bandRecord(bandId))) {
+  for (const b of buffsOf(record)) {
     if (!b.key || !K[b.key]) continue;
     if (!groups.has(b.key)) groups.set(b.key, []);
     groups.get(b.key).push(b.p);

@@ -1,6 +1,6 @@
 {
   "name": "stronghold-protocol-alliance",
-  "version": "0.3.4-13",
+  "version": "0.4.2-1",
   "private": true,
   "description": "明日方舟「卫戍协议：盟约」非官方同人联机网页复刻（1–4 人合作，Node.js 服务器 + 浏览器客户端）",
   "license": "GPL-3.0-or-later",
@@ -56,7 +56,8 @@
     "shards": "node tools/ci-shards.mjs",
     "package": "node tools/package.mjs",
     "package:lite": "node tools/package.mjs --lite",
-    "package:preload": "node tools/preload-pack.mjs"
+    "package:preload": "node tools/preload-pack.mjs",
+    "build:roster": "node tools/build-card-roster.mjs"
   },
   "engines": {
     "node": ">=22"

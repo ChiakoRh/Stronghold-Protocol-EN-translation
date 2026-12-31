@@ -22,7 +22,10 @@ function zebra(_bb, chess, def) {
           if (!t) return;
           const dur = rec?.duration > 0 ? rec.duration : 4;
           // (fork) fx: the official zebra_s_1 glow on it while it lasts (b.snap fxs)
-          battle.addBuff(t, { key, duration: dur, flags: { camou: true }, mods: { hpRegen: num(sbb.hp_recovery_per_sec) }, source: unit, fx: 'zebra_s_1', fxSrc: unit.id });
+          battle.addBuff(t, { key, duration: dur, flags: { camou: true }, mods: { hpRegen: num(sbb.hp_recovery_per_sec) }, status: 'camou', source: unit, fx: 'zebra_s_1', fxSrc: unit.id });
+          // cosmetic fx (round 87): zebra_buff_01 on that ally for the buff's duration. No number changes.
+          // status 'camou' (the buff's status event, as 乌啾's applyStatus) lets that loop cover the generic 隐匿 icon.
+          battle.fx('zebraCamou', { x: t.x, y: t.y, id: unit.id, target: t.id, skill: 'zebra:camou', duration: dur });
         },
       },
     };

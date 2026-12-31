@@ -1,8 +1,9 @@
 // render/vfx/pathfx.js — (fork) the official line / path effects whose points the game supplies (effect-gaps audit 2,
-// fix #8, 2026-11-11): the client's RangeLineEffectEmitter (a LineRenderer along the outer edge of a set of tiles) and
-// AphrisEffectEmitter (a line from the caster through her relays to the path's end). render/vfx/skills.js marks these
-// fields unmapped ('path' / 'tiles': "its points come from the game"); this module draws them from the kit fx that carry
-// the points. Client only: the sim's fx only gained fields (no new event, no golden move).
+// fix #8, 2026-11-11): the client's RangeLineEffectEmitter (a LineRenderer along the outer edge of a set of tiles).
+// render/vfx/skills.js marks these fields unmapped ('path' / 'tiles': "its points come from the game"); this module
+// draws them from the kit fx that carry the points. Client only: the sim's fx only gained fields (no new event, no
+// golden move). 谬因 S2's AphrisEffectEmitter beam is upstream 0.4.2's `path` binding (render/vfx/skills.js +
+// SkillFx._pathLine), not here.
 //
 //   const p = new PathFx(wiring)
 //   p.simFx(kind, x, y, extra, U)   a kit fx of unit record U (SkillFx.of): true when it claims the fx (the procedural
@@ -10,10 +11,7 @@
 //   p.sync()                        every frame: the outlines that follow a unit, the expiry of a field
 //   p.skillOff(id) / p.reset() / p.clear()
 //
-// Pure helpers (tests): edgeLoops(tiles) — the closed outlines of a tile set through the tile corners —, pathCorners(tiles)
-// — the start, the turns and the end of a tile path.
-
-import { unitPoint } from './mounts.js';
+// Pure helpers (tests): edgeLoops(tiles) — the closed outlines of a tile set through the tile corners —, tileSig(tiles).
 
 const lc = (k) => (typeof k === 'string' && k ? k.toLowerCase() : null);
 /** Run `fn` after `s` battle seconds on the effects' clock (skillfx.js `later`; not imported: skillfx imports this). */
@@ -29,9 +27,6 @@ const later = (ofx, s, fn) => { if (!ofx.timers) ofx.timers = []; ofx.timers.pus
  *   polygon { line }: the fx's `poly` ([row, col]… the corners of an area, in turn) as one line through them, closed
  *           when there are 3+, under the fx's `polyKey` (the same area named by several fxs is drawn once), for the fx's
  *           `duration` s. The fx itself stays the kit's (its own binding plays on).
- *   beam    { line, start, waypoint, end }: the fx's `path` ([row, col]… from the owner's tile) as one line from the
- *           owner's muzzle through its turns to its last tile; `start` on the owner, `waypoint` on each tile of
- *           `relays` (indices into the path), `end` at the last tile — held until the owner's skill ends.
  */
 export const PATH_BINDINGS = Object.freeze({
   // 国度 (char_4246_dminon) T1 实质坍缩 “国度”: the client's Kingdom ability (Others/Direction/CommonAbilities/Kingdom) — a
@@ -53,13 +48,8 @@ export const PATH_BINDINGS = Object.freeze({
   skchr_thorn2_3: Object.freeze({
     zone: Object.freeze({ polygon: Object.freeze({ line: 'thorn2_skill_03_line' }) }),
   }),
-  // 谬因 (char_4229_aphris) S2 临界瞬爆: the ChannelingMeleeAttack's AphrisEffectEmitter — line aphris_skill_02_line_01,
-  // start aphris_skill_02_start_01 (startMountType 2: her muzzle), waypoint token_aphris_pc_skill_02_buff_01 on each
-  // 中继器 (waypointFixedHeight 0.65), end aphris_skill_02_line_point_01. The kit's 'beam' fx carries the path.
-  skchr_aphris_2: Object.freeze({
-    beam: Object.freeze({ beam: Object.freeze({ line: 'aphris_skill_02_line_01', start: 'aphris_skill_02_start_01',
-      waypoint: 'token_aphris_pc_skill_02_buff_01', end: 'aphris_skill_02_line_point_01', height: 0.65 }) }),
-  }),
+  // (谬因 S2 临界瞬爆's beam is upstream 0.4.2's `path` binding: FX_BINDINGS.skchr_aphris_2.beam.path in
+  // render/vfx/skills.js, drawn by SkillFx._pathLine; this module no longer claims it.)
 });
 
 /** Every prefab key PATH_BINDINGS plays (coverage, tests). */
@@ -139,19 +129,6 @@ function merge(pts) {
   return keep.length ? [...keep, keep[0]] : pts;
 }
 
-/** The start, every turn and the end of a tile path ([row, col]… in walking order); returns indices into it. */
-export function pathCorners(tiles) {
-  const n = Array.isArray(tiles) ? tiles.length : 0;
-  if (n < 2) return n ? [0] : [];
-  const out = [0];
-  for (let i = 1; i < n - 1; i++) {
-    const a = tiles[i - 1], b = tiles[i], c = tiles[i + 1];
-    if (b[0] - a[0] !== c[0] - b[0] || b[1] - a[1] !== c[1] - b[1]) out.push(i);
-  }
-  out.push(n - 1);
-  return out;
-}
-
 /** A tile set's signature (the same tiles in any order: the same string). */
 export function tileSig(tiles) {
   return (Array.isArray(tiles) ? tiles : []).filter(Array.isArray).map((t) => tk(t[0], t[1])).sort().join(';');
@@ -170,7 +147,6 @@ export class PathFx {
     this.w = w;
     this.fields = new Map();    // key → { tiles: Map(tileKey → handle), edges: [{ h, pts }], sig, until, edge }
     this.follows = new Map();   // owner id → { v, base: [[r, c]…], around, edge, sig, edges: [{ h, pts }] }
-    this.beams = new Map();     // owner id → [handle…]
     this.polys = new Map();     // polyKey → { h, pts }
   }
 
@@ -222,7 +198,6 @@ export class PathFx {
     if (!b || !extra || typeof extra !== 'object') return false;
     if (b.field) return this._field(b.field, extra, U);
     if (b.follow) { this._follow(b.follow, extra, U); return false; }
-    if (b.beam) return this._beam(b.beam, extra, U);
     if (b.polygon) { this._polygon(b.polygon, extra, U); return false; }
     return false;
   }
@@ -323,73 +298,20 @@ export class PathFx {
     this.polys.delete(id);
   }
 
-  /** 谬因 S2's beam: the line along the fx's path and its point effects, until her skill ends. */
-  _beam(spec, extra, U) {
-    const path = (Array.isArray(extra.path) ? extra.path : []).filter((t) => Array.isArray(t) && Number.isFinite(t[0]) && Number.isFinite(t[1]));
-    const v = U.v;
-    if (!v || path.length < 2) return false;
-    const lineKey = this._key(spec.line, v);
-    if (!lineKey) return false;
-    this._endBeam(U.id);
-    const hs = [];
-    const lift = Number(spec.height) > 0 ? Number(spec.height) : 0.65;
-    const corners = pathCorners(path);
-    // her muzzle, then each turn and the last tile at the waypoints' fixed height over the ground there
-    const pts = [[0, 0, 0], ...corners.slice(1).map((i) => unity(path[i][1], path[i][0], this._h(path[i][0], path[i][1]) + lift))];
-    const skin = this.w.skinOfView(v);
-    const muzzle = () => unitPoint(skin, 'muzzle', this.w.pose(v), pts[0]);
-    muzzle();
-    const line = this.w.ofx.spawn(lineKey, { pos: pts[0].slice(), groundZ: -(v.z || 0) }, {
-      loop: true, important: true, owner: U.id,
-      track: (fx) => {
-        if (!v.destroyed && v.alive !== false) muzzle();
-        fx.anchor[0] = pts[0][0]; fx.anchor[1] = pts[0][1]; fx.anchor[2] = pts[0][2];
-        fx.setLinePoints(pts);
-      },
-    });
-    if (line) hs.push(line);
-    const startKey = this._key(spec.start, v);
-    if (startKey) { const h = this.w.playOn(startKey, v, { loop: true, important: true }); if (h) hs.push(h); }
-    const wpKey = this._key(spec.waypoint, v);
-    for (const i of Array.isArray(extra.relays) ? extra.relays : []) {
-      const t = path[i];
-      if (!wpKey || !t) continue;
-      const h = this.w.playOn(wpKey, { id: 'fx:point', x: t[1], y: t[0], z: this._h(t[0], t[1]) + lift }, { loop: true, important: true });
-      if (h) hs.push(h);
-    }
-    const endKey = this._key(spec.end, v);
-    const last = path[path.length - 1];
-    if (endKey) { const h = this.w.playOn(endKey, { id: 'fx:point', x: last[1], y: last[0], z: this._h(last[0], last[1]) + lift }, { loop: true, important: true }); if (h) hs.push(h); }
-    this.beams.set(U.id, hs);
-    return !!line;
-  }
-
-  _endBeam(id) {
-    for (const h of this.beams.get(id) || []) h?.stop();
-    this.beams.delete(id);
-  }
-
   /** Every frame (SkillFx.sync): the outlines that follow their owner. */
   sync() {
     for (const id of [...this.follows.keys()]) this._stepFollow(id);
-    for (const [id, hs] of [...this.beams]) {
-      const v = this.w.view(id);
-      if (!v) this._endBeam(id);
-      else if (hs.length && hs.every((h) => !h || h.alive === false)) this.beams.delete(id);
-    }
   }
 
-  /** The owner's skill ended (b.ev ['skill', id, 0]): its following outline and its beam go. */
+  /** The owner's skill ended (b.ev ['skill', id, 0]): its following outline goes. */
   skillOff(id) {
     this._endFollow(id);
-    this._endBeam(id);
   }
 
   /** The effects were cleared under us (a tier switch): forget the handles; a field returns with its next fx. */
   reset() {
     for (const F of this.fields.values()) { F.sig = ''; F.tiles.clear(); F.edges.length = 0; }
     for (const P of this.follows.values()) { P.sig = ''; P.edges.length = 0; }
-    this.beams.clear();
     this.polys.clear();
   }
 
@@ -397,7 +319,6 @@ export class PathFx {
   clear() {
     for (const id of [...this.fields.keys()]) this._endField(id);
     for (const id of [...this.follows.keys()]) this._endFollow(id);
-    for (const id of [...this.beams.keys()]) this._endBeam(id);
     for (const [id, P] of [...this.polys]) this._endPolygon(id, P);
   }
 }

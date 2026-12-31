@@ -13,6 +13,7 @@
 // Every page must finish with zero console errors / page errors / failed requests. Screenshots: test/e2e/out/loadout-*.png
 
 import { seedReleaseRead } from '../helpers/releaseNotes.js';
+import { seedLoadoutView } from '../helpers/loadoutView.js';
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
@@ -20,6 +21,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadoutFind, loadoutMenu } from '../e2e/client.mjs';
 import { gpuArgs } from '../../tools/perfbench.mjs';
+import { DEFAULT_VERSION } from '../../shared/versions.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const OUT = path.join(ROOT, 'test/e2e/out');
@@ -51,7 +53,8 @@ describe('干员调配 overlay (real server, headless Chrome)', { skip: !ENABLED
   before(async () => {
     const { startServer } = await import('../../server/index.js');
     const puppeteer = (await import('puppeteer-core')).default;
-    srv = await startServer({ port: 0, host: '127.0.0.1', quiet: true });
+    // written on 盟约 (第二期下半): a stock server's lobby starts on 规程 since 2026-11-09
+    srv = await startServer({ port: 0, host: '127.0.0.1', quiet: true, versions: { default: DEFAULT_VERSION } });
     base = `http://127.0.0.1:${srv.port}`;
     browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--mute-audio', ...gpuArgs()] });
     mkdirSync(OUT, { recursive: true });
@@ -72,6 +75,7 @@ describe('干员调配 overlay (real server, headless Chrome)', { skip: !ENABLED
       sessionStorage.setItem('sp.entered', '1');
     });
     await seedReleaseRead(page);
+    await seedLoadoutView(page); // written on the list view (the card view is the default since 2026-11-30)
     await page.goto(`${base}/`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => globalThis.__SP__?.store.get().connection.status === 'online' && !!document.querySelector('.lobby-screen'), { timeout: 30000 });
     return { ctx, page, problems };

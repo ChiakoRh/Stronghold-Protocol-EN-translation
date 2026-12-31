@@ -842,7 +842,7 @@ function kitWolfLord(ab) {
  *     move +…move_speed, ranged (PATRIOT_RANGE); reborn_invincible s 无敌 (untargetable too, #47); immune to stun /
  *     freeze / levitate; the same true damage pulse (Immo[Rage] atk_scale); every throwspear cd s (first after icd) a
  *     spear at the farthest unit on high ground — a PATRIOT_SPEAR_WINDUP s telegraph, then atk_scale × ATK physical (none
- *     without a unit on high ground). The throw takes the attack's turn (DESIGN §37.112, as §35.52's enemies): its
+ *     without a unit on high ground). The throw takes the attack's turn (DESIGN §37.470, as §35.52's enemies): its
  *     official ability is a RangedAttack on the `Skill` clip [src: fx/index.json units.enemy_1506_patrt.skills
  *     throwspear[rage] abilities[0] class / animKey], 3.433 s [src: data/assets.json enemies.enemy_1506_patrt.spine
  *     .animations.Skill] (helpers.js ENEMY_ATTACK_SKILL_CLIP).

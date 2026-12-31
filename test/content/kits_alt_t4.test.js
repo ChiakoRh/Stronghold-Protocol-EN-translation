@@ -869,6 +869,9 @@ test('星熊 S3 力之锯: first cut at 0.4 s, then once a second on the front t
   assert.equal(saw().length, 2);
   assert.ok(Math.abs(saw()[1].t - saw()[0].t - 1) < 0.05, 'ASPD does not change the 1 s interval');
   assert.equal(saw().some((c) => c.target === own || c.target === behind || c.target === fly), false);
+  const fx = h.eventsOf('fx').filter((e) => e[1] === 'fxHit' && e[4]?.skill === 'hsguma:s3');
+  assert.equal(fx.length, saw().length);
+  assert.deepEqual(fx.map((e) => e[4].target), saw().map((c) => c.target.id));
   assert.ok(h.eventsOf('fx').some((e) => e[1] === 'overclock' && e[4]?.id === u.id));
   const left = u.skill.timeLeft;
   h.run(left + 0.05);

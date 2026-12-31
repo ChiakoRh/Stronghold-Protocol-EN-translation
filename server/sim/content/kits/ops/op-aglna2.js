@@ -444,7 +444,8 @@ export default {
           const hi = num(t0.atk_scale_hi), lo = num(t0.atk_scale_lo), mass = num(t0.mass_level, 3);
           const extra = (target, dmg) => {
             if (!up(unit) || !target || target.side !== 'enemy' || !target.alive || !hasHp(target) || !dmg) return;
-            // PRTS 备注: 附加伤害 (ADDITION) and continuous damage do not trigger it. The extra hit is itself ADDITION.
+            // PRTS 备注: 附加伤害 (ADDITION) and continuous damage do not trigger it. The extra hit is itself ADDITION,
+            // so 伊比利亚骨刺刀 (a NORMAL item hit) follows once and does not chain (§37.427).
             if (dmg.type === 'element' || dmg.type === 'elemental' || damageAttackType(dmg) === 'ADDITION') return;
             if (dmg.tags && (dmg.tags.includes(TAG_EXTRA) || dmg.tags.includes('dot'))) return;
             const s = target.weight <= mass ? hi : lo;

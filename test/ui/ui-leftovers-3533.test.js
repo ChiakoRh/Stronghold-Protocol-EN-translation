@@ -114,6 +114,8 @@ test('the other event screens at a big 文字大小: 成就统计\'s banner, the
   const lo = css('public/css/screens/loadout.css');
   assert.match(lo, /\.lo-top__note \{ margin: 0; max-width: min\(8\.4rem, 100%\);/);
   assert.match(lo, /\.lo-bbar__tiers \{[^}]*padding-top: max\(\.24rem, calc\(17px \* var\(--sp-ui, 1\)\)\); \}/);
+  // (the bottom bar's 自选 badges gave way to the index at the right, §37.400: its labels shorten instead of overflowing)
+  assert.match(lo, /\.lo-idx__label \{ min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; \}/);
   // (fork) §35.51's 0/2 on the 甄选干员 slot stays on the card through the one-row deck on a short phone (the user's call
   // of 2026-11-09: the slot is the deck's full height, 257 px at 640×360), no longer through a smaller frame
   assert.match(block(lo, '@media (max-height: 520px) {\n  .lo-tgrid'), /\.lo-tgrid \{ grid-template-rows: minmax\(0, 1fr\); \}/);

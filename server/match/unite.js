@@ -20,8 +20,9 @@
 // FORCED_EXIT), so it lies on its own tile with the redeploy ring and comes back like after any knock-out (user
 // playtest #5 item 2: it used to be left out and vanished). Its timer is its full redeploy time (the official 联防
 // setup carries only hp / tech per operator, research 09 §3 HelpBattleInfo; the user confirmed it restarts), except a
-// member of a reached 阿戈尔 revive tier (blackboard max_free_respawn_cnt): that bond revives it on the battle-start
-// scan and spends one slot (GitHub #882, BV1auHq67Eoi). With no slot left the full timer remains. The board's summon
+// member of a reached 阿戈尔 revive tier (blackboard max_free_respawn_cnt; not 规程 bondeffect_egir_2, which disables
+// the free redeploy): that bond revives it on the battle-start scan and spends one slot (GitHub #882, BV1auHq67Eoi).
+// With no slot left the full timer remains. The board's summon
 // pieces are fielded as the board has them and keep only their SP ("召唤物仅修改技力": carryState `{ sp }`, unitsEnd lists
 // them beside the operators; one off the field at the end enters fresh [ASSUMED]). Enemies = the union of every leaker's
 // counted leaks (same stats: the SpawnSpec mods travel with the leak), routed on the escaped template (`escaped_single`
@@ -100,6 +101,7 @@ export function helperStats(m, ps, results) {
   for (const [id, b] of Object.entries(ps.bonds || {})) {
     if (!b || !b.active) continue;
     active = true;
+    if (m.gd.regulationLayers && m.gd.bond(id)?.noStack) continue;
     const stored = Number(ps.layers && ps.layers[id]) || Number(b.layers) || 0;
     const gain = pending && Number(pending[id]);
     const add = Number.isFinite(gain) && gain > 0 ? layerGainRoom(stored, Math.floor(gain), layerCapOf(m.lobbyRules)) : 0;
@@ -154,6 +156,7 @@ export function uniteBattleOpts(m, plan, timeLimit) {
     // the Fever gauge of its own combat (sim/fever.js: the field takes the higher of the helpers' [ASSUMED, owner
     // 2026-10-15]; a new round's battle starts at 0)
     if (r && Number.isFinite(r.fever) && r.fever > 0) input.feverCarry = r.fever;
+    if (r?.tempLayerGains && Object.keys(r.tempLayerGains).length) input.tempLayers = { ...r.tempLayerGains };
     const ev = { input, kind: 'unite', round: m.round, spawns: wave.spawns };
     m.dispatch(ps, 'onBattleStart', ev);
     return ev.input && typeof ev.input === 'object' ? ev.input : input;

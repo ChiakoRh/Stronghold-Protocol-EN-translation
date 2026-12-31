@@ -204,7 +204,7 @@ describe('骨刺 effective stealth drives A/B clips', () => {
       assert.equal(clip(v), 'Attack_B');
       near(v.actor.spine.state.tracks[0].trackTime, 1);
       near(v.actor.attackUntil, 2.5);
-      // (fork, 2026-12-12, history §37.115) no impostor to mark for redraw: every unit is posed every frame
+      // (fork, 2026-12-12, history §37.473) no impostor to mark for redraw: every unit is posed every frame
       const track = v.actor.spine.state.tracks[0];
       v.sync(sample(0), 2.1);
       assert.equal(v.actor.spine.state.tracks[0], track);

@@ -36,6 +36,7 @@ const find = (tree, pred) => [...walk(tree)].filter(pred);
 const textOf = (v) => (v == null || typeof v === 'boolean' ? '' : typeof v !== 'object' ? String(v) : Array.isArray(v) ? v.map(textOf).join('') : textOf(v.props?.children));
 
 
+
 test('the detail\'s section: 潜能 1–6 and the four official 练度 tiers, the tier\'s effect, the stand-in note', () => {
   const sets = [];
   const id = CHAR(VENDLA);
@@ -59,6 +60,7 @@ test('the detail\'s section: 潜能 1–6 and the four official 练度 tiers, th
   assert.ok(hasClass(st, 'is-moot'));
   assert.match(textOf(find(st, (v) => hasClass(v, 'lo-cult__note'))[0]), /替补干员没有潜能与练度/);
 });
+
 
 test('局内数值 at the operator\'s settings: 刺玫 at 潜能1 / 未精英化 and at the defaults (×1.1)', () => {
   const v = get(VENDLA);

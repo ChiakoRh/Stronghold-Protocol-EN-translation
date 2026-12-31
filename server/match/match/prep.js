@@ -7,6 +7,7 @@ import { PHASE } from '../../../shared/constants.js';
 import { simMeter } from '../simMeter.js';
 import { testSlice } from '../testTrace.js';
 import { DELAYS } from './common.js';
+import { beginCommandPrep } from '../bandCommands.js';
 
 /**
  * §37.72 [ASSUMED] Wall-clock ms the built-in bot's prep may still need once an external plan seat's decision ends (its
@@ -33,12 +34,18 @@ export class MatchPrep {
     const alive = this.alivePlayers();
     for (const ps of alive) {
       ps.ready = false;
-      // Items gained as the previous prep ended waited unmerged (acquireItem deferMerge). Merge them now, before
-      // this prep's onPrepStart grants and before the player acts — not in endPrep, which runs in the same prep
-      // that granted them and would take an equipped copy off for the fight about to start.
-      ps.checkItemMerges();
+      beginCommandPrep(ps);
+      // Items gained as the previous prep ended waited unmerged (acquireItem deferMerge), including a fusion
+      // component. Merge them now, before this prep's onPrepStart grants and before the player acts — not in
+      // endPrep, which runs in the same prep that granted them and would take an equipped copy off for the fight
+      // about to start. releaseDeferred is this call only: a scroll's equipDirect must still see the mark.
+      ps.checkItemMerges({ releaseDeferred: true });
       ps.recompute();
-      this.dispatch(ps, 'onPrepStart', { round: this.round });
+      try {
+        this.dispatch(ps, 'onPrepStart', { round: this.round });
+      } finally {
+        delete ps.tempLayers;
+      }
       ps.recompute();
     }
     // solo / single-human matches: untimed (soloUntimed); co-op: the round's prepTime
@@ -105,6 +112,7 @@ export class MatchPrep {
     };
     const ready = () => {
       if (!ps.ready) {
+        ps.autoPickCommands();
         this.autoPickPersonalChoice(ps, 'random');
         ps.resolveTemp();
         ps.setReady(true);
@@ -197,6 +205,7 @@ export class MatchPrep {
     for (const ps of this.alivePlayers()) {
       if (ps.ready) continue;
       this._noteIdlePrep(ps); // (fork) a large room's idle seats (match/largeRoom.js)
+      ps.autoPickCommands();
       this.autoPickPersonalChoice(ps, 'random');
       ps.resolveTemp();
       ps.ready = true;
@@ -213,6 +222,11 @@ export class MatchPrep {
     this.cancelBotTasks(); // (fork) match/botTasks.js
     this.setDeadline(0);
     const alive = this.alivePlayers();
+    // The temp pieces due at this prep go before the <休整期结束时> effects however the prep ends (§37.356): the
+    // deadline already resolved every seat that was not ready, and a 规程 seat that readied with overflow after the
+    // cleanup confirmation must not carry them into a prep-end merge, a carried item's prep-end grant or a hand-count
+    // gate. What arrives during the effects is due at the next prep (_tempDueNow) and stays.
+    for (const ps of alive) ps.resolveTemp();
     for (const ps of alive) this.dispatch(ps, 'onPrepEnd', { round: this.round });
     for (const ps of alive) ps.endPrep();
     const r = this.round;

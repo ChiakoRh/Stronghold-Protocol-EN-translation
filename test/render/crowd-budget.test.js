@@ -1,4 +1,4 @@
-// test/render/crowd-budget.test.js — (fork) no crowd budget (2026-12-13, docs/history/0.3.4.md §37.127): a big field
+// test/render/crowd-budget.test.js — (fork) no crowd budget (2026-12-13, docs/history/0.4.0.md §37.485): a big field
 // (an 80-enemy relay) plays every one-shot up to the tier caps (render/vfx/system.js MAX_EFFECTS / MAX_PARTICLES). The
 // budget that merged a unit's repeated one-shots and stopped new ones at 1,200 particles past 60 units is gone.
 

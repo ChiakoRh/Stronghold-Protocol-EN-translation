@@ -2,7 +2,7 @@
 
 ### Quicker relay starts
 
-- When a Grand Alliance relay is coming, the server now tells every page which operators and enemies it will show while the battles' end pause is still running, so their models are ready when the relay opens: in the 4K test the relay's first seconds no longer read any new models [src: docs/history/0.3.4.md §37.126].
+- When a Grand Alliance relay is coming, the server now tells every page which operators and enemies it will show while the battles' end pause is still running, so their models are ready when the relay opens: in the 4K test the relay's first seconds no longer read any new models [src: docs/history/0.4.0.md §37.484].
 
 Kind: player
 

@@ -2,6 +2,12 @@
 
 > English translation of [CHANGELOG.md](CHANGELOG.md). The Chinese original is the authoritative version.
 
+## 0.4.2-1 — 2026-12-31
+
+### Upstream 0.4.2 sync
+
+- Merge upstream `v0.4.2` of YuriRestia/Stronghold-Protocol-EN-translation (Regulation season, new operators and data, VFX/UI updates), keeping all fork-only features and language packs.
+
 ## 0.3.4-13 — 2026-12-09
 
 ### Fish Edition

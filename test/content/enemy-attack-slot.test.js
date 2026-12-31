@@ -80,7 +80,7 @@ test('the committed class fixture matches the fx index (when extracted; SP_UPDAT
 });
 
 // Runs without the extract too (CI): a kit added without refreshing the fixture would leave the class sweep below blind
-// to it in CI (爱国者, 2026-12-12, DESIGN §37.112).
+// to it in CI (爱国者, 2026-12-12, DESIGN §37.470).
 test('the committed class fixture names every kit enemy (CI too; refresh it with SP_UPDATE_FIXTURE=1 where extracted)', () => {
   const listed = Object.keys(JSON.parse(fs.readFileSync(CLASSES_FILE, 'utf8')));
   assert.deepEqual(KIT_KEYS.filter((k) => !listed.includes(k)), [], 'kit enemies missing from test/fixtures/enemy-skill-classes.json');

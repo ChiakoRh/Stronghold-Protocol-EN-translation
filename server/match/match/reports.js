@@ -34,7 +34,7 @@ export class MatchReports {
     f.lastProgressAt = this.sched.now();
     if (f.kind === 'boss' || f.kind === 'hidden') {
       if (this.bossPool && this.bossPool.risk && typeof msg.hold === 'boolean') this.bossPool.setHold(f.fieldId, msg.hold);
-      this._creditBoss(f, msg.bossDmg, msg.by);
+      this._creditBoss(f, msg.bossDmg, msg.by, msg.ops);
       // SPA-CC boss-pool Risk tags (server/sim/bossRisk.js): Arts / Physical damage (capped by f.bossAcked) and Delegation sync
       if (this.bossPool && this.bossPool.risk) {
         if (msg.bossArts != null || msg.bossPhys != null) this.bossPool.noteTyped(f.fieldId, Math.min(Number(msg.bossArts) || 0, f.bossAcked), Math.min(Number(msg.bossPhys) || 0, f.bossAcked));

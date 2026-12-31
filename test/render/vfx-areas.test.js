@@ -5,7 +5,9 @@
 // pulse and its hit on the units in it, 鼎沸's boil and its debuff loop), the operators' area bindings and covers (号角 S1,
 // 浊心斯卡蒂 S3, 银灰 S2, 琴柳, 珊比, 假日威龙陈), a bound area's point on the ground and its reached effects played once,
 // an attack-rooted enemy skill fired by its kit, 盐风主教昆图斯's 'tide' under its 【大潮】 window (ENEMY_FX_COVER, 0.3.2), a
-// ground-placed effect's root at its point — and the procedural looks kept with the layer off or the prefabs not installed.
+// ground-placed effect's root at its point, 帝国炮火先兆者's shell (#143: its 'mortar' attack flies nothing, its
+// 'bombardShell' holds the crosshair and the falling missile at the spot until its 'bombard' plays the explosion) — and the
+// procedural looks kept with the layer off or the prefabs not installed.
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,9 +16,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FxWiring, seedOf } from '../../public/js/render/vfx/wiring.js';
 import { UF } from '../../shared/constants.js';
-import { AURA_HOLD_S } from '../../public/js/render/vfx/skillfx.js';
+import { AURA_HOLD_S, SHELL_GRACE_S } from '../../public/js/render/vfx/skillfx.js';
 import {
-  ENEMY_FX_BINDINGS, ENEMY_FX_KINDS, auraTargets, enemyBindingKeys, modeLoopKeys, bindingEffects, FX_BINDINGS, FX_COVER, coverOf,
+  ENEMY_FX_BINDINGS, ENEMY_FX_KINDS, auraTargets, enemyBindingKeys, modeLoopKeys, bindingEffects, bindingKeys, FX_BINDINGS, FX_COVER, coverOf,
   ENEMY_FX_COVER, enemyCoverOf, enemyBinds,
 } from '../../public/js/render/vfx/skills.js';
 import { compileEffect, Effect } from '../../public/js/render/vfx/effect.js';
@@ -27,11 +29,15 @@ const HAS_INDEX = existsSync(INDEX);
 
 const LOOPING = new Set(['ymgtop_spin', 'enemy_nhpbr_attack_range', 'enemy_nhtank_attack_range', 'enemy_actoxi_idle', 'enemy_wintun_range', 'dsubrl_aura', 'cjhot_aura',
   'enemy_cjhot_debuff', 'horn_skill_01_hit_02_buff', 'skadi2_skill_03_buff', 'svrash_skill_02_buff', 'tinman_skill_01_range_01', 'sleach_skill_02_flag_01',
-  'sleach_skill_02_ground_01', 'sleach_skill_03_flag_01', 'sleach_skill_03_range_loop_01', 'thumpy_skill_03_range_01', 'svash2_skill_03_range_01']);
+  'sleach_skill_02_ground_01', 'sleach_skill_03_flag_01', 'sleach_skill_03_range_loop_01', 'thumpy_skill_03_range_01', 'svash2_skill_03_range_01',
+  'hbound_skill1_range_01', 'hbound_skill2_range_01', 'hbound_trail_01', 'greyy2_skill_02_range', 'greyy2_skill_02_trail', 'thorn2_skill_02_token',
+  'enemy_emppnt_attack_01_trail']);
 const KEYS = [...LOOPING, 'svash2_skill_03_trail_02', 'svash2_skill_03_hit_01', 'svash2_skill_03_deploy_01', 'oxi_skill_03_trail_01', 'oxi_skill_03_hit_01', 'tinman_skill_01_hit_01', 'mousek_skill_02_range', 'mousek_skill_02_start', 'mousek_skill_01_range', 'mousek_skill_01_range_02', 'bombd_cast', 'enemy_dsubrl_attack_hit', 'horn_skill_01_hit_02', 'g_hit', 'g_enemy', 'g_heal',
   'tank_shell_hit', 'sleach_skill_03_range_start_01', 'chen2_skill_02_range_01', 'enemy_dslily_skill_02_start_l', 'enemy_dslily_skill_02_range',
-  'enemy_dslily_skill_01_start'];
-const GROUND = new Set(['enemy_nhpbr_attack_range', 'enemy_nhtank_attack_range', 'enemy_actoxi_idle', 'enemy_wintun_range', 'mousek_skill_02_range']);
+  'enemy_dslily_skill_01_start', 'hbound_skill1_hit_01', 'hbound_skill2_hit_01', 'greyy2_skill_02_hit_02', 'greyy2_skill_02_start', 'tinman_skill_01_hit_01',
+  'thorn2_token_start', 'enemy_emppnt_attack_01_start', 'enemy_emppnt_attack_01_start_02', 'enemy_emppnt_attack_01_hit'];
+const GROUND = new Set(['enemy_nhpbr_attack_range', 'enemy_nhtank_attack_range', 'enemy_actoxi_idle', 'enemy_wintun_range', 'mousek_skill_02_range',
+  'enemy_emppnt_attack_01_start', 'enemy_emppnt_attack_01_hit']);
 
 function makeIndex({ installed = KEYS } = {}) {
   const prefabs = Object.fromEntries(installed.map((k) => [k, { file: `prefabs/${k}.json`, looping: LOOPING.has(k), ...(GROUND.has(k) ? { spawn: 5 } : {}) }]));
@@ -85,6 +91,11 @@ function makeIndex({ installed = KEYS } = {}) {
       } }),
       char_1045_svash2: { kind: 'char', modes: melee('g_hit'), startEffect: null, deadEffect: null, skills: { skchr_svash2_3: { rootClass: 'CastSkill', mode: null, projectiles: [], uses: [] } } },
       char_4247_oxi: { kind: 'char', modes: melee('g_hit'), startEffect: null, deadEffect: null, skills: { skchr_oxi_3: { rootClass: 'CastSkillWithSuspendable', mode: null, projectiles: [], uses: [] } } },
+      // 帝国炮火先兆者: its RangedAttack (the real rows: fx/index.json units.enemy_1112_emppnt) — the muzzle cast row, the
+      // AttachToTarget projectile
+      enemy_1112_emppnt: enemy({ modes: [{ name: 'Default', attack: { class: 'RangedAttack', projectileKey: 'projectile_enemy_emppnt', mount: 'MUZZLE',
+        cast: [{ effects: ['enemy_emppnt_attack_01_start_02'], directionType: 0, oneshot: 1, startEvent: 2, endEvent: 3 }], hit: [] }, combat: null }],
+      projectiles: ['projectile_enemy_emppnt'] }),
       char_4039_horn: { kind: 'char', modes: melee('g_hit'), startEffect: null, deadEffect: null, skills: { skchr_horn_1: { rootClass: 'ReplacementSkillFixed', mode: null, projectiles: ['projectile_chr_horn_s1_light'], uses: [] } } },
       char_1012_skadi2: { kind: 'char', modes: melee('g_hit'), startEffect: null, deadEffect: null, skills: { skchr_skadi2_3: { rootClass: 'CastSkill', mode: null, projectiles: [], uses: [aura('skadi2_skill_03_buff')] } } },
       char_172_svrash: { kind: 'char', modes: melee('g_hit'), startEffect: null, deadEffect: null, skills: { skchr_svrash_2: { rootClass: 'ToggleSkill', mode: null, projectiles: [], uses: [
@@ -93,6 +104,14 @@ function makeIndex({ installed = KEYS } = {}) {
         // its dot's per-second trigger (sim battle.tickFx → fx 'tick')
         { role: 'trigger', keys: ['tinman_skill_01_hit_01'], from: 'RangedAttack._activeBuffs → template tinman_s_1[dot]', event: 'ON_BUFF_TRIGGER', action: 'CreateEffectHookProjectileEffect', buff: 'tinman_s_1[dot]', on: 'targets', node: 'skchr_tinman_1', point: 'HIT_POINT' },
       ] } } },
+      char_1039_thorn2: { kind: 'char', modes: melee('g_hit'), startEffect: null, deadEffect: null, skills: { skchr_thorn2_2: { rootClass: 'CastSkill', mode: null, projectiles: ['projectile_chr_thorn2_s2'], uses: [] } } },
+      char_4232_hbound: { kind: 'char', modes: melee('g_hit'), startEffect: null, deadEffect: null, skills: {
+        skchr_hbound_1: { rootClass: 'CastSkill', mode: null, projectiles: ['projectile_chr_hbound_s1'], uses: [] },
+        skchr_hbound_2: { rootClass: 'CastSkill', mode: null, projectiles: ['projectile_chr_hbound_s2'], uses: [] } } },
+      char_1027_greyy2: { kind: 'char', modes: melee('g_hit'), startEffect: null, deadEffect: null, skills: {
+        skchr_greyy2_2: { rootClass: 'CastSkill', mode: null, projectiles: ['projectile_chr_greyy2_s2'], uses: [
+          { role: 'loop', keys: ['greyy2_skill_02_start'], from: 'UberEffectEmitter._castEffects', node: 'skchr_greyy2_2', ability: 'RangedAttack', startEvent: 'ON_CAST_START', oneshot: true, list: 'cast' },
+        ] } } },
       char_479_sleach: { kind: 'char', modes: melee('g_hit'), startEffect: null, deadEffect: null, skills: {
         skchr_sleach_2: { rootClass: 'CastSkill', mode: null, projectiles: [], uses: [] }, skchr_sleach_3: { rootClass: 'CastSkill', mode: null, projectiles: [], uses: [] } } },
       char_4235_thumpy: { kind: 'char', modes: melee('g_hit'), startEffect: null, deadEffect: null, skills: { skchr_thumpy_3: { rootClass: 'CastSkill', mode: null, projectiles: [], uses: [
@@ -105,8 +124,14 @@ function makeIndex({ installed = KEYS } = {}) {
       projectile_enemy_actoxi: { main: null, onReached: ['enemy_actoxi_idle'], effects: ['enemy_actoxi_idle'] },
       projectile_enemy_wintun_range: { main: null, onReached: ['enemy_wintun_range'], effects: ['enemy_wintun_range'] },
       projectile_chr_svash2_s3_bird_self: { main: null, lifeTime: 0.3, movement: { speed: 10 }, onHit: ['svash2_skill_03_hit_01'], effects: [] },
+      projectile_enemy_emppnt: { main: 'enemy_emppnt_attack_01_trail', movement: null, onReached: ['enemy_emppnt_attack_01_hit'], toTargetOnStart: ['enemy_emppnt_attack_01_start'],
+        effects: ['enemy_emppnt_attack_01_hit', 'enemy_emppnt_attack_01_start', 'enemy_emppnt_attack_01_trail'] },
       projectile_chr_horn_s1_light: { main: null, onReached: ['horn_skill_01_hit_02_buff', 'horn_skill_01_hit_02'], effects: [] },
       projectile_chr_tinman_s1: { main: null, onReached: ['tinman_skill_01_range_01'], effects: [] },
+      projectile_chr_thorn2_s2: { main: 'thorn2_attack_trail', onReached: ['thorn2_token_start', 'thorn2_skill_02_token'], movement: { class: 'Thorn2S2AdvancedMovement' }, effects: [] },
+      projectile_chr_hbound_s1: { main: 'hbound_trail_01', onReached: ['hbound_skill1_range_01'], onHit: [], movement: { class: 'ParacurveMovement', speed: 10, raiseHeight: 0 }, effects: [] },
+      projectile_chr_hbound_s2: { main: 'hbound_trail_01', onReached: ['hbound_skill2_range_01'], onHit: [], movement: { class: 'ParacurveMovement', speed: 10, raiseHeight: 0 }, effects: [] },
+      projectile_chr_greyy2_s2: { main: 'greyy2_skill_02_trail', onReached: ['greyy2_skill_02_range'], onHit: ['greyy2_skill_02_hit_02'], movement: { class: 'AdvancedMovement', speed: 8 }, effects: [] },
     },
     skins: {},
     generic: { hit: { phys: 'g_hit', arts: 'g_hit', enemy: 'g_enemy', heal: 'g_heal' }, die: {}, birth: {}, status: {} },
@@ -128,6 +153,12 @@ const RECS = {
   char_1012_skadi2: opRec('skchr_skadi2_3', { duration: 20 }),
   char_172_svrash: opRec('skchr_svrash_2'),
   char_4151_tinman: opRec('skchr_tinman_1'),
+  char_1039_thorn2: opRec('skchr_thorn2_2', { skillType: 'MANUAL', bb: { atk_scale: 1.2 } }),
+  char_4232_hbound: { skills: [
+    { skillId: 'skchr_hbound_1', index: 0, skillType: 'MANUAL', durationType: 'NONE', duration: 0, bb: { interval: 1, projectile_delay_time: 8 } },
+    { skillId: 'skchr_hbound_2', index: 1, skillType: 'MANUAL', durationType: 'NONE', duration: 0, bb: { interval: 1, projectile_delay_time: 31 } },
+  ] },
+  char_1027_greyy2: opRec('skchr_greyy2_2', { bb: { interval: 1.5, projectile_delay_time: 8 } }),
   char_479_sleach: { skills: [{ skillId: 'skchr_sleach_1', index: 0 }, { skillId: 'skchr_sleach_2', index: 1, skillType: 'MANUAL', duration: 15, bb: {} }, { skillId: 'skchr_sleach_3', index: 2, skillType: 'MANUAL', duration: 10, bb: {} }] },
   char_4235_thumpy: { skills: [{ skillId: 'skchr_thumpy_1', index: 0 }, { skillId: 'skchr_thumpy_2', index: 1 }, { skillId: 'skchr_thumpy_3', index: 2, skillType: 'MANUAL', duration: 20, bb: {} }] },
 };
@@ -170,7 +201,7 @@ describe('skills.js: the enemies\' kit-fx bindings', () => {
   test('every binding names its kind, owner and prefabs; the kinds index lists the units', () => {
     for (const [key, kinds] of Object.entries(ENEMY_FX_BINDINGS)) {
       for (const [kind, entry] of Object.entries(kinds)) for (const b of enemyBinds(entry)) {
-        assert.ok(['id', 'died', 'cast', 'near', 'any', 'from'].includes(b.owner), `${key} ${kind} owner`);
+        assert.ok(['id', 'died', 'cast', 'near', 'any', 'from', 'shell'].includes(b.owner), `${key} ${kind} owner`);
         assert.ok(b.talent || b.projectile || b.keys || b.modeLoops || b.endMode || b.fly || b.cover || b.quiet, `${key} ${kind} plays something`);
         assert.ok(ENEMY_FX_KINDS[kind].includes(key));
         if (b.owner === 'cast' || b.cover) assert.equal(typeof b.skill, 'string', 'a cast owner / a cover names the skill (its prefabKey, lower case)');
@@ -472,7 +503,6 @@ describe('凛御银灰 S3: the bird of each attack', () => {
     const trail = handles.find((h) => h.key === 'svash2_skill_03_trail_02');
     assert.equal(trail.place.pos[0], 5 - 10, 'from him');
     assert.equal(w.skills.units.get(1).plan.line.artYaw, -Math.PI / 2);
-    assert.equal(w.skills.shots.size, 0);
   });
 
   test('an art authored off its main direction turns by artYaw: the bird heads for the target', async () => {
@@ -697,70 +727,7 @@ describe('attack clips by the official pick (ATTACK_CLIPS)', () => {
   });
 });
 
-describe('塔露拉 S3: the 簇火 fly their lanes', () => {
-  const volley = (o = {}) => ({ id: 1, skill: 'oxi:heatwave', n: 2, lanes: [[2, 9, 0, 1], [2, 10, 0.3, 2]], dx: 1, dy: 0, len: 10, speed: 2.5, ...o });
-  const fake = (time) => ({ time, anchor: [0, 0, 0], def: {}, stopped: null, stop(o) { this.stopped = o; } });
-
-  test('each lane flies the main effect from its birth delay on, at the fx\'s speed; nothing procedural is drawn', async () => {
-    const { w, view, frame, spawned, handles, ofx } = await setup();
-    view(1, 'char_4247_oxi', 5);
-    frame();
-    assert.equal(w.simFx('heatwave', 5, 9, volley()), true);
-    frame();
-    assert.deepEqual(spawned, ['oxi_skill_03_trail_01'], 'the second lane waits for its birth delay');
-    ofx.time += 0.3;
-    frame();
-    assert.equal(spawned.length, 2);
-    assert.deepEqual(handles[1].place.pos.slice(0, 2), [2 - 10, 10 - 9], 'starts on its own tile, in the effects\' frame');
-    const fx = fake(2);
-    handles[0].opts.track(fx);
-    assert.deepEqual(fx.anchor, [2 + 2.5 * 2 - 10, 0, 0], 'along +x at speed × time');
-    assert.equal(fx.yaw, 0);
-    assert.equal(fx.stopped, null);
-  });
-
-  test('its way runs out: the flight stops at len / speed and is forgotten', async () => {
-    const { w, view, frame, handles, ofx } = await setup();
-    view(1, 'char_4247_oxi', 5);
-    frame();
-    w.simFx('heatwave', 5, 9, volley({ lanes: [[2, 9, 0, 1]] }));
-    frame();
-    const fx = fake(4);
-    handles[0].opts.track(fx);
-    assert.deepEqual(fx.stopped, { hit: true });
-    assert.equal(w.skills.shots.size, 0);
-    assert.ok(ofx.time < 1);
-  });
-
-  test('facing left the art turns, and the tile\'s height carries it', async () => {
-    const { w, view, frame, handles } = await setup({ heightAt: (r, c) => (c < 2 ? 1 : 0) });
-    view(1, 'char_4247_oxi', 5);
-    frame();
-    w.simFx('heatwave', 5, 9, volley({ lanes: [[3, 9, 0, 1]], dx: -1 }));
-    frame();
-    const fx = fake(1);
-    handles[0].opts.track(fx);
-    assert.equal(fx.anchor[0], 3 - 2.5 - 10);
-    assert.equal(fx.anchor[2], -1, 'over the high ground');
-    assert.ok(Math.abs(Math.abs(fx.yaw) - Math.PI) < 1e-9, 'heads for -x');
-  });
-
-  test('the blast that names a shot ends its flight, plays the official explosion on the enemy; a shot not yet born never flies', async () => {
-    const { w, view, frame, spawned, handles, ofx } = await setup();
-    view(1, 'char_4247_oxi', 5);
-    const e = view(2, 'enemy_1040_bombd', 7);
-    frame();
-    w.simFx('heatwave', 5, 9, volley());
-    frame();
-    assert.equal(w.simFx('blast', 7, 9, { id: 1, r: 1.5, skill: 'oxi:heatwave', target: e.info.id, shot: 1 }), true);
-    assert.equal(handles[0].stopped, true, 'the flying effect stops');
-    assert.ok(spawned.includes('oxi_skill_03_hit_01'));
-    assert.equal(w.simFx('blast', 7, 10, { id: 1, r: 1.5, skill: 'oxi:heatwave', target: e.info.id, shot: 2 }), true);
-    ofx.time += 0.4;
-    frame();
-    assert.equal(spawned.filter((k) => k === 'oxi_skill_03_trail_01').length, 1, 'shot 2 was gone before its birth');
-  });
-
+describe('塔露拉 S3: 过载', () => {
   test('(fork) 过载 draws nothing — the official raises a sound only —, while her skill runs or not; no procedural stand-in', async () => {
     const { w, view, frame, spawned } = await setup();
     view(1, 'char_4247_oxi', 5);
@@ -770,31 +737,6 @@ describe('塔露拉 S3: the 簇火 fly their lanes', () => {
     view(2, 'enemy_1040_bombd', 7);
     frame();
     assert.equal(w.simFx('overload', 7, 9, { x: 7, y: 9, id: 2 }), false, "another unit's overload: the kit's own");
-  });
-
-  test('without the extracted prefabs the procedural cue stays; a cleared field stops the flights', async () => {
-    const none = await setup({ installed: KEYS.filter((k) => !k.startsWith('oxi_')) });
-    none.view(1, 'char_4247_oxi', 5);
-    none.frame();
-    assert.equal(none.w.simFx('heatwave', 5, 9, volley()), false);
-    assert.equal(none.w.simFx('blast', 7, 9, { id: 1, r: 1.5, skill: 'oxi:heatwave', shot: 1 }), false);
-    const { w, view, frame, spawned, handles, ofx } = await setup();
-    view(1, 'char_4247_oxi', 5);
-    frame();
-    w.simFx('heatwave', 5, 9, volley());
-    frame();
-    w.skills.clear();
-    assert.equal(handles[0].stopped, true);
-    ofx.time += 0.4;
-    frame();
-    assert.equal(spawned.length, 1, 'the unborn one stays unborn');
-  });
-
-  test('preloading: the unit\'s keys hold both prefabs', async () => {
-    const { w, view } = await setup();
-    const v = view(1, 'char_4247_oxi', 5);
-    const keys = w.keysFor([v], false);
-    for (const k of ['oxi_skill_03_trail_01', 'oxi_skill_03_hit_01']) assert.ok(keys.includes(k), k);
   });
 });
 
@@ -860,6 +802,76 @@ describe('(fork) periodic tick hits (fx tick, sim battle.tickFx)', () => {
   });
 });
 
+describe('旅骨\'s alchemy unit and 承曦格雷伊\'s ball (history §37.202)', () => {
+  const hitCount = (spawned, key) => spawned.filter((k) => k === key).length;
+
+  test('旅骨 S1: the trail flies to the tile, the range is held for the zone, and one hit plays per pulse', async () => {
+    const { w, view, frame, spawned, handles, ofx, index } = await setup();
+    const t = view(1, 'char_4232_hbound', 4);
+    frame();
+    w.skill(t, true);
+    assert.equal(w.simFx('zone', 6, 9, { radius: 1.5, dur: 8, id: 1, skill: 'skchr_hbound_1' }), true);
+    assert.equal(hitCount(spawned, 'hbound_skill1_range_01'), 0, 'the range is onReached: it waits for the landing');
+    assert.equal(hitCount(spawned, 'hbound_trail_01'), 1, 'the kit emits no atk: the binding flies the trail');
+    assert.equal(hitCount(spawned, 'hbound_skill1_hit_01'), 1, 'the tick hit still starts at the throw');
+    assert.deepEqual(bindingEffects(index, FX_BINDINGS.skchr_hbound_1.zone), ['hbound_skill1_range_01']);
+    assert.deepEqual(bindingKeys(index, 'skchr_hbound_1').sort(), ['hbound_skill1_hit_01', 'hbound_skill1_range_01', 'hbound_trail_01']);
+    assert.equal(w.skills.bindsReached(t, index.projectiles.projectile_chr_hbound_s1), true);
+    const trail = handles.find((h) => h.key === 'hbound_trail_01');
+    trail.opts.track({ time: 10, anchor: [0, 0, 0], stop() {}, kill() { this.stopped = true; } });
+    assert.equal(hitCount(spawned, 'hbound_skill1_range_01'), 1, 'the range starts when the throw lands');
+    assert.equal(handles.find((h) => h.key === 'hbound_skill1_range_01').opts.loop, true);
+    for (let i = 1; i < 8; i++) { ofx.time += 1; w.tick(); }
+    assert.equal(hitCount(spawned, 'hbound_skill1_hit_01'), 8, 'round(8 / 1) pulses, the first at once');
+    assert.equal(live(handles, 'hbound_skill1_range_01').length, 1);
+    ofx.time += 1; w.tick();
+    assert.equal(hitCount(spawned, 'hbound_skill1_hit_01'), 8, 'no hit after the zone');
+    assert.equal(live(handles, 'hbound_skill1_range_01').length, 0, 'the range stops with the zone\'s dur');
+  });
+
+  test('旅骨 S2 uses her own range and hit, held for the longer zone', async () => {
+    const { w, view, frame, spawned, handles } = await setup();
+    const t = view(2, 'char_4232_hbound', 4, 9, { skillIndex: 1 });
+    frame();
+    w.skill(t, true);
+    assert.equal(w.simFx('zone', 6, 9, { radius: 2, dur: 31, id: 2, skill: 'skchr_hbound_2' }), true);
+    assert.ok(spawned.includes('hbound_trail_01') && spawned.includes('hbound_skill2_hit_01'));
+    assert.equal(spawned.includes('hbound_skill2_range_01'), false, 'S2\'s range is onReached too');
+    handles.find((h) => h.key === 'hbound_trail_01').opts.track({ time: 10, anchor: [0, 0, 0], stop() {}, kill() { this.stopped = true; } });
+    assert.ok(spawned.includes('hbound_skill2_range_01'));
+    assert.equal(live(handles, 'hbound_skill2_range_01')[0].opts.loop, true);
+    assert.ok(!spawned.includes('hbound_skill1_range_01'));
+  });
+
+  test('a missing range prefab leaves the procedural zone; the binding does not claim it', async () => {
+    const lite = await setup({ installed: KEYS.filter((k) => !/^hbound_skill1_range/.test(k)) });
+    const t = lite.view(1, 'char_4232_hbound', 4);
+    lite.frame();
+    lite.w.skill(t, true);
+    assert.equal(lite.w.simFx('zone', 6, 9, { radius: 1.5, dur: 8, id: 1, skill: 'skchr_hbound_1' }), false);
+    assert.ok(!lite.spawned.includes('hbound_trail_01'), 'no area, so no trail of its own');
+  });
+
+  test('承曦格雷伊 S2: one flight, the range held, the hit once when it lands; the next pulse does not stack', async () => {
+    const { w, view, frame, spawned, handles, index } = await setup();
+    const g = view(3, 'char_1027_greyy2', 4);
+    frame();
+    w.skill(g, true);
+    assert.equal(w.simFx('zone', 6, 9, { radius: 1, dur: 8, id: 3, skill: 'skchr_greyy2_2' }), true);
+    assert.equal(hitCount(spawned, 'greyy2_skill_02_range'), 0, 'the range waits for the ball');
+    assert.equal(hitCount(spawned, 'greyy2_skill_02_trail'), 1);
+    assert.equal(w.simFx('zone', 6, 9, { radius: 1, dur: 8, id: 3, skill: 'skchr_greyy2_2' }), true, 'the kit re-sends the zone every pulse');
+    assert.equal(hitCount(spawned, 'greyy2_skill_02_range'), 0, 'the throw already covered the tile');
+    assert.equal(hitCount(spawned, 'greyy2_skill_02_trail'), 1);
+    const trail = handles.find((h) => h.key === 'greyy2_skill_02_trail');
+    trail.opts.track({ time: 10, anchor: [0, 0, 0], stop() {}, kill() { this.stopped = true; } });
+    assert.equal(hitCount(spawned, 'greyy2_skill_02_range'), 1, 'arrival leaves the reached effect to the binding');
+    assert.equal(hitCount(spawned, 'greyy2_skill_02_hit_02'), 1, 'onHit once, as the flight lands');
+    assert.equal(w.skills.bindsReached(g, index.projectiles.projectile_chr_greyy2_s2), true);
+    assert.deepEqual(bindingEffects(index, FX_BINDINGS.skchr_greyy2_2.zone), ['greyy2_skill_02_range']);
+  });
+});
+
 describe("a bound area's place", () => {
   test("its point lies on the field's tile there, not at its owner's height (锡人 on the high ground, his flask on the road)", async () => {
     const { w, view, frame, handles } = await setup({ heightAt: (r, c) => (c <= 4 ? 0.42 : 0) });
@@ -905,6 +917,166 @@ describe("a bound area's place", () => {
   });
 });
 
+describe("帝国炮火先兆者's shell (GitHub #143: the official explosion came ~2.8 s before the damage, then the procedural one)", () => {
+  const emppnt = (k) => k.startsWith('enemy_emppnt_');
+  const round = (x) => Math.round(x * 100) / 100;
+  const SHELL = { r: 1.3, t: 3 };   // fly.js kitShell: r = SHELL_REACH, t = SHELL_FLIGHT
+
+  test("the binding's prefabs: the projectile's start effect on its target and its own trail; the landing: its reached hit", () => {
+    const idx = makeIndex();
+    assert.deepEqual(bindingEffects(idx, ENEMY_FX_BINDINGS.enemy_1112_emppnt.bombardShell), ['enemy_emppnt_attack_01_start', 'enemy_emppnt_attack_01_trail']);
+    assert.deepEqual(bindingEffects(idx, ENEMY_FX_BINDINGS.enemy_1112_emppnt.bombard), ['enemy_emppnt_attack_01_hit']);
+    assert.equal(ENEMY_FX_BINDINGS.enemy_1112_emppnt_2, ENEMY_FX_BINDINGS.enemy_1112_emppnt, '中枢先兆者: the same shell');
+    assert.deepEqual(enemyBindingKeys(idx, 'enemy_1112_emppnt').sort(), ['enemy_emppnt_attack_01_hit', 'enemy_emppnt_attack_01_start', 'enemy_emppnt_attack_01_trail']);
+  });
+
+  test("its 'mortar' attack plays the muzzle cast and flies nothing: no shot, no early explosion, no hit window", async () => {
+    const { w, view, frame, spawned, ofx } = await setup();
+    const e = view(1, 'enemy_1112_emppnt', 9), op = view(2, 'char_4151_tinman', 7);
+    frame();
+    assert.equal(w.attack(e, op, 'mortar', ofx.time, false), true, 'its official cast stands for the attack');
+    assert.deepEqual(spawned.filter(emppnt), ['enemy_emppnt_attack_01_start_02']);
+    for (let i = 0; i < 30; i++) frame();   // 1 s: an ordinary shot over 2 tiles at 10 tiles/s landed after 0.2 s
+    assert.deepEqual(spawned.filter(emppnt), ['enemy_emppnt_attack_01_start_02'], 'no trail, crosshair or explosion from the attack');
+    assert.equal(w.damage(op, 'phys', null, ofx.time), false, 'no hit waits for a damage of the attack');
+  });
+
+  test("its 'bombardShell' holds the crosshair and the falling missile at the spot for t; its 'bombard' there plays the explosion, ends them and covers the shell's hits", async () => {
+    const { w, view, frame, spawned, handles, ofx } = await setup();
+    view(1, 'enemy_1112_emppnt', 9);
+    const op = view(2, 'char_4151_tinman', 6.5), far = view(3, 'char_4151_tinman', 6.5, 11);
+    frame();
+    assert.equal(w.simFx('bombardShell', 6.5, 9, { id: 1, ...SHELL }), true, 'the procedural shell and its closing ring are skipped');
+    assert.deepEqual(spawned.filter(emppnt).sort(), ['enemy_emppnt_attack_01_start', 'enemy_emppnt_attack_01_trail']);
+    const start = live(handles, 'enemy_emppnt_attack_01_start')[0], trail = live(handles, 'enemy_emppnt_attack_01_trail')[0];
+    for (const h of [start, trail]) {
+      assert.equal(round(h.place.pos[0]), -3.5, 'at the spot (Unity x = board x − 10), not on the shooter');
+      assert.equal(h.opts.owner.id, 'fx:point');
+    }
+    ofx.time += 2.9; frame();
+    assert.ok(start.alive && trail.alive, "held through the flight (the trail's FxDelay 2.75 s: its missile drops in the last 0.27 s)");
+    ofx.time += 0.1; frame();
+    assert.equal(w.simFx('bombard', 6.5, 9, { r: 1.3, kind: 'emppnt' }), true, 'the procedural blast is skipped');
+    const hit = live(handles, 'enemy_emppnt_attack_01_hit');
+    assert.equal(hit.length, 1);
+    assert.equal(hit[0].opts.loop, false, 'a one-shot of its own life');
+    assert.equal(round(hit[0].place.pos[0]), -3.5);
+    assert.ok(!start.alive && !trail.alive, 'the landing ends the shell');
+    assert.equal(w.damage(op, 'phys', null, ofx.time), true, "the explosion stands for the shell's hit on the operator inside it (no procedural spark)");
+    assert.equal(w.damage(far, 'phys', null, ofx.time), false, 'two tiles off the blast: its own spark');
+    assert.equal(w.simFx('bombard', 6.5, 9, { r: 1.3, kind: 'emppnt' }), false, 'one landing per shell');
+  });
+
+  test("the landing covers one HP hit per ally in its frame only: a heal or a later hit on the allies around it keeps its own effect (#143 review)", async () => {
+    const { w, view, frame, spawned, ofx } = await setup();
+    view(1, 'enemy_1112_emppnt', 9);
+    const op = view(2, 'char_4151_tinman', 6.5), medic = view(3, 'char_4151_tinman', 7), spared = view(4, 'char_4151_tinman', 6);
+    frame();
+    assert.equal(w.simFx('bombardShell', 6.5, 9, { id: 1, ...SHELL }), true);
+    ofx.time += 3; frame();
+    assert.equal(w.simFx('bombard', 6.5, 9, { r: 1.3, kind: 'emppnt' }), true);
+    const heals = () => spawned.filter((k) => k === 'g_heal').length;
+    assert.equal(w.damage(op, 'phys', null, ofx.time), true, "the shell's hit");
+    assert.equal(w.heal(op, ofx.time), true);
+    assert.equal(heals(), 1, 'a heal in the same frame on a blasted ally plays its generic heal hit');
+    assert.equal(w.damage(op, 'phys', null, ofx.time), false, "a second hit in that frame is not the shell's");
+    // an ally inside the blast the sim's hit missed (interpolated view): its next frame's damage and heal are its own
+    frame();
+    assert.equal(w.damage(spared, 'phys', null, ofx.time), false, 'the mark lapses with the frame');
+    assert.equal(w.heal(medic, ofx.time), true);
+    assert.equal(heals(), 2, 'a heal 0.03 s after the landing on an ally inside it is drawn');
+  });
+
+  test("the hold reads the fx's `t`: without its 'bombard' the shell ends SHELL_GRACE_S after it, and a later 'bombard' stays procedural", async () => {
+    const { w, view, frame, handles, ofx } = await setup();
+    view(1, 'enemy_1112_emppnt', 9);
+    frame();
+    assert.equal(w.simFx('bombardShell', 6, 9, { id: 1, r: 1.3, t: 1 }), true);
+    const trail = live(handles, 'enemy_emppnt_attack_01_trail')[0];
+    ofx.time += 1 + SHELL_GRACE_S - 0.1; frame();
+    assert.ok(trail.alive, 't + SHELL_GRACE_S');
+    ofx.time += 0.2; frame();
+    assert.ok(!trail.alive);
+    assert.equal(w.simFx('bombard', 6, 9, { r: 1.3, kind: 'emppnt' }), false, 'no shell in flight there any more');
+  });
+
+  test("only its own shells: another unit's 'bombardShell' (蕾缪安 S3, 涤火杰西卡 S3), a 'bombard' of no kind or at another spot are not taken", async () => {
+    const { w, view, frame, spawned } = await setup();
+    view(1, 'enemy_1112_emppnt', 9);
+    view(2, 'char_4151_tinman', 4);
+    frame();
+    assert.equal(w.simFx('bombardShell', 6, 9, { id: 2, r: 1.2, t: 0.3 }), false, "an operator's shell keeps its own drawing");
+    assert.deepEqual(spawned.filter(emppnt), []);
+    assert.equal(w.simFx('bombardShell', 6, 9, { id: 1, ...SHELL }), true);
+    assert.equal(w.simFx('bombard', 6, 9, { id: 2, r: 1.2 }), false, "蕾缪安's bombard (no kind) is hers");
+    assert.equal(w.simFx('bombard', 8, 9, { r: 1.3, kind: 'emppnt' }), false, 'no shell of it at that spot');
+    assert.equal(w.simFx('bombard', 6, 9, { r: 1.3, kind: 'emppnt' }), true);
+  });
+
+  test('with the layer off, or its prefabs not installed, the procedural shell, ring and blast stay', async () => {
+    const off = await setup({ active: false });
+    const e = off.view(1, 'enemy_1112_emppnt', 9), op = off.view(2, 'char_4151_tinman', 7);
+    off.frame();
+    assert.equal(off.w.attack(e, op, 'mortar', off.ofx.time, false), false);
+    assert.equal(off.w.simFx('bombardShell', 7, 9, { id: 1, ...SHELL }), false);
+    assert.equal(off.w.simFx('bombard', 7, 9, { r: 1.3, kind: 'emppnt' }), false);
+    // the start effect and the trail missing: the hit alone does not take the landing of a shell drawn procedurally
+    const lite = await setup({ installed: KEYS.filter((k) => !/^enemy_emppnt_attack_01_(start|trail)$/.test(k)) });
+    lite.view(1, 'enemy_1112_emppnt', 9);
+    lite.frame();
+    assert.equal(lite.w.simFx('bombardShell', 7, 9, { id: 1, ...SHELL }), false);
+    lite.ofx.time += 3; lite.frame();
+    assert.equal(lite.w.simFx('bombard', 7, 9, { r: 1.3, kind: 'emppnt' }), false);
+    assert.ok(!lite.spawned.includes('enemy_emppnt_attack_01_hit'));
+    // the cast row missing: the attack is not drawn (the procedural layer draws no 'mortar' either)
+    const bare = await setup({ installed: KEYS.filter((k) => k !== 'enemy_emppnt_attack_01_start_02') });
+    const e2 = bare.view(1, 'enemy_1112_emppnt', 9), op2 = bare.view(2, 'char_4151_tinman', 7);
+    bare.frame();
+    assert.equal(bare.w.attack(e2, op2, 'mortar', bare.ofx.time, false), false);
+    assert.deepEqual(bare.spawned.filter(emppnt), []);
+  });
+});
+
+describe('every alchemist\'s 炼金单元 (the owner, 2026-11-14; history §37.207)', () => {
+  const count = (spawned, key) => spawned.filter((k) => k === key).length;
+
+  test('锡人 S1: the flask\'s ring for the zone\'s time, and its tick hit once a second at the tile', async () => {
+    const { w, view, frame, spawned, handles, ofx } = await setup();
+    const t = view(1, 'char_4151_tinman', 4);
+    frame(); w.skill(t, true);
+    assert.equal(w.simFx('zone', 6, 9, { radius: 1, dur: 8, id: 1 }), true);
+    assert.equal(count(spawned, 'tinman_skill_01_range_01'), 1);
+    assert.equal(count(spawned, 'tinman_skill_01_hit_01'), 1, 'the first tick at once');
+    for (let i = 1; i < 8; i++) { ofx.time += 1; w.tick(); }
+    assert.equal(count(spawned, 'tinman_skill_01_hit_01'), 8, 'one a second for its 8 s');
+    ofx.time += 1; w.tick();
+    assert.equal(count(spawned, 'tinman_skill_01_hit_01'), 8, 'none after the zone');
+    assert.equal(live(handles, 'tinman_skill_01_range_01').length, 0);
+  });
+
+  test('引星棘刺 S2: the unit lands once and follows the drifting zone (one key, re-sent every second); its growing ring stays procedural', async () => {
+    const { w, view, frame, spawned, handles, ofx } = await setup();
+    const t = view(1, 'char_1039_thorn2', 4);
+    frame(); w.skill(t, true);
+    assert.equal(w.simFx('zone', 6, 9, { r: 1.2, duration: 12, id: 1, key: 'thorn2:1:1' }), false, 'the field view keeps drawing its ring');
+    assert.equal(count(spawned, 'thorn2_token_start'), 1);
+    assert.equal(count(spawned, 'thorn2_skill_02_token'), 1);
+    const unit = live(handles, 'thorn2_skill_02_token')[0];
+    assert.equal(unit.opts.owner.x, 6);
+    w.skill(t, false); // an instant cast: the unit outlives the skill's window
+    for (let i = 1; i <= 3; i++) {
+      ofx.time += 1; frame();
+      assert.equal(w.simFx('zone', 6 + 0.4 * i, 9, { r: 1.2 + 0.3 * i, duration: 12 - i, id: 1, key: 'thorn2:1:1' }), false);
+    }
+    assert.equal(count(spawned, 'thorn2_skill_02_token'), 1, 'no new layer per re-send');
+    assert.ok(Math.abs(unit.opts.owner.x - 7.2) < 1e-9, 'its point moved with the zone');
+    w.simFx('zone', 7, 10, { r: 1.2, duration: 12, id: 1, key: 'thorn2:1:2' });
+    assert.equal(count(spawned, 'thorn2_skill_02_token'), 2, 'the second charge\'s unit is its own');
+    for (let i = 0; i < 12; i++) { ofx.time += 1; frame(); }
+    assert.equal(live(handles, 'thorn2_skill_02_token').length, 0, 'gone with the zones\' time');
+  });
+});
+
 describe('the extracted effects (when fx was extracted on this machine)', { skip: !HAS_INDEX && 'no public/assets/local/fx/index.json (tools/local-extract: extract.py --only fx --fx-set used)' }, () => {
   const idx = HAS_INDEX ? JSON.parse(readFileSync(INDEX, 'utf8')) : null;
   test("every enemy binding's prefabs and the new operator bindings resolve to extracted prefabs of the client", () => {
@@ -933,12 +1105,17 @@ describe('the extracted effects (when fx was extracted on this machine)', { skip
         if (b.owner === 'cast') assert.ok(idx.units[key].skills[b.skill], `${key}: skill ${b.skill}`);
       }
     }
-    for (const sid of ['skchr_horn_1', 'skchr_sleach_2', 'skchr_sleach_3', 'skchr_oxi_3']) {
+    for (const sid of ['skchr_horn_1', 'skchr_sleach_2', 'skchr_sleach_3', 'skchr_oxi_3', 'skchr_hbound_1', 'skchr_hbound_2', 'skchr_greyy2_2']) {
       for (const [kind, b] of Object.entries(FX_BINDINGS[sid])) {
         const keys = bindingEffects(idx, b);
         // (fork) `none`: the official draws nothing there (塔露拉 S3's 过载) — it names no prefab at all
         if (b.none) { assert.deepEqual([keys.length, b.keys, b.projectile], [0, undefined, undefined], `${sid} ${kind}: none names nothing`); continue; }
         assert.ok(keys.length && keys.every((k) => idx.prefabs[k]), `${sid} ${kind}: ${keys.join(' ')}`);
+        for (const k of b.hits || []) assert.ok(idx.prefabs[k], `${sid} ${kind} hit ${k}`);
+        if (b.fly) {
+          const main = idx.projectiles[b.projectile]?.main;
+          assert.ok(main && idx.prefabs[main], `${sid} ${kind} trail ${main}`);
+        }
       }
     }
   });

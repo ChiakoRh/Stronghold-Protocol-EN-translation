@@ -7,8 +7,8 @@ import {
 } from '../shared/tier4.js';
 
 export default withDefaults({
-  // ===== 瑰盐 (ringhealer, hidden) S2 绝妙的长效药呀 — allies in range: 20 % of phys/arts damage → 5 s HP loss
   // PRTS 瑰盐: S1 上佳的应急药呀 scales the next group heal. S2 绝妙的长效药呀 defers damage per hit.
+  // ===== 瑰盐 (ringhealer, hidden) S2 绝妙的长效药呀 — allies in range: 20 % of phys/arts damage → 5 s HP loss
   chess_char_4_08_a: (bb, chess, def) => {
     const t0 = tbb(def, 0);
     return {

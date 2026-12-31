@@ -3,7 +3,7 @@
 // 假想敌：铳移动" (no arrival clause). Until 0.2.1 reaching the gun (or 1 tile from it) ended the chase. Each gun casts on its
 // own data timer (initCooldown 20, cooldown 45 — no lock while a chase runs: the data has none, and the handbook's
 // 「向自身」 means the later call takes the springs). The pair's stagger is the spawn times: the branch gun at 0.1 s,
-// the leader at 10 s (official level_act1autochess_h08_02.json; §37.109 — until then both came at 10 s).
+// the leader at 10 s (official level_act1autochess_h08_02.json; §37.467 — until then both came at 10 s).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -164,7 +164,7 @@ test('隐秘核心铳: solo keeps the template initial cooldown and repeated cal
   const spawnTime = tpl.spawns.find((s) => s.tag === 'boss').time;
   const skill = (tpl.overrides[GUN]?.skills ?? E[GUN].skills).find((s) => s.prefabKey === '2');
   assert.ok(Math.abs(calls[0].time - spawnTime - skill.initCooldown) < h.TICK * 2);
-  // the cooldown counts from the end of the 5 s cast (EnemySkill._OnCastFinish, §37.110)
+  // the cooldown counts from the end of the 5 s cast (EnemySkill._OnCastFinish, §37.468)
   assert.ok(Math.abs(calls[1].time - calls[0].time - skill.cooldown - skill.bb.dog_duration) < h.TICK * 2);
   assert.equal(h.b.errorCount, 0);
 });
@@ -194,7 +194,7 @@ test('隐秘核心铳: the call is its own 5 s cast — no attack, no step, the 
   assert.equal(h.b.errorCount, 0);
 });
 
-// §37.111: what the client code and prefabs settle about the attack timer, the opening cast and the beams
+// §37.469: what the client code and prefabs settle about the attack timer, the opening cast and the beams
 const BAT = E[GUN].stats.bat, HIT = E[GUN].attackAnim.hit, STEP = E[GUN].talents.bb['2.attack_speed'];
 const ivAt = (a) => BAT * 100 / a;
 const skillOf = (g, key) => g.mem.ab.list.find((a) => a && a.fire && a.cd === E[GUN].skills.find((s) => s.prefabKey === key).cooldown);

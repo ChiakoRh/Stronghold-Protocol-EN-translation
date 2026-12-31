@@ -1,5 +1,7 @@
-// 自选编队 (0.2.0 DIY; research 0.2.0 §2, the owner's decisions of 2026-10-05), in the 干员调配 overlay
-// (screens/loadout.js). Four slots — 5阶 ×2, 6阶 ×2 — each filled with an operator: a 6★ the player owns outside the
+// 自选编队 (0.2.0 DIY; research 0.2.0 §2, the owner's decisions of 2026-10-05): the third tab of the 干员调配 overlay
+// (screens/loadout.js). The 盟约 roster is four slots — 5阶 ×2, 6阶 ×2. 规程·序列Ⅰ lists six slots at each tier and,
+// when config.diyBringLimits is present, the match brings at most that many from each tier (选择自编). Each slot is
+// filled with an operator: a 6★ the player owns outside the
 // chess pool (any of its three skills, any module of its elite form but a 集成战略 one) or a prototype (原型干员, its skill
 // and module locked as when it stands in). Only operators with a kit are listed (the server's welcome.diyKitted). The
 // slot picker lists the legal picks of the slot's tier — avatar, name, class, the bonds derived from its factions, a
@@ -20,12 +22,15 @@
 // left (收起; the open card again closes it; Esc folds it first). The card view opens it from a slot card in its deck
 // (DiyDeckSlot) as a page of its own; its top bar holds the roster's 筛选 (search, class, bond: `filters`) and 「简洁 /
 // 详情」. The list view, its 自选编队 tab and that tab's slot overview were removed (the user's call of 2026-11-08).
+// In 规程 outside 设置「经典界面」 the tab is the official 选择自选编队 and its tier picker instead (screens/diyDeck.js,
+// §37.405); this classic tab stays for 盟约's versions and 经典界面.
 
 import { useLayoutEffect, useRef, useState } from '../../vendor/hooks.module.js';
 import { html, Icon, Button, TierChip, Tooltip } from '../ui/components.js';
 import { hasModZ } from '../../../shared/diy.js';
-import { OperatorImage, Img } from '../ui/gameComponents.js';
+import { OperatorImage, Img, BondGlyph } from '../ui/gameComponents.js';
 import { profGlyphUrl, skillRecordIconUrl, moduleTypeIconUrl } from '../ui/assetUrls.js';
+import { OperatorVoice } from '../ui/operatorVoice.js';
 import { data } from '../data.js';
 import { MODULE_NONE, PROF_ORDER, PROF_NAME, skillLabel, moduleBadge, opsOf, chessOptions } from '../ui/loadoutModel.js';
 import { diySlotList, pickChoices, pickOptions, slotRecord, defaultPick } from '../ui/diyModel.js';
@@ -33,7 +38,7 @@ import { diySlotList, pickChoices, pickOptions, slotRecord, defaultPick } from '
 import { SkinSection } from '../ui/skinPicker.js';
 import { LoadoutStats } from '../ui/loadoutStats.js';
 import { useSkillRangePreview } from '../ui/rangePreview.js';
-import { CultivationSection, cultivationView } from './cultivation.js';
+import { CultivationSelects, CultivationSection, cultivationView } from './cultivation.js';
 import { SkillSection, ModuleSection } from './loadoutSections.js';
 // (fork) the card view's card, deck, bar and drawer: the 干员调配 deck's own (one copy, screens/loadoutDeck.js)
 import { LevelPill, OutfitSide, DeckOpSide, DeckOpMore, DeckOpCard, GroupMark, GroupBarLive, useGroupDeck, DeckDrawer, DeckDetail, DetailsToggle, useDetailsSync, useOutfitView, CardSide } from './loadoutDeck.js';
@@ -44,6 +49,7 @@ import { detailsStore } from '../ui/loadoutDetails.js';
 import { outfitsOf } from '../ui/outfits.js';
 
 const cx = (...p) => p.flat().filter(Boolean).join(' ');
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
 
 /** The data the 自选 rules read (shared/diy.js): chess.json + backups.json (localized copies). */
 export const diyData = () => ({ chess: data.get('chess'), backups: data.get('backups') });
@@ -56,6 +62,58 @@ const bondName = (id) => data.lookup('bonds', id)?.name || id;
 /** The 原型 / 已持有 tag of a pick. */
 function KindTag({ proto }) {
   return html`<span class=${cx('diy-tag', proto ? 'diy-tag--proto' : 'diy-tag--own')}>${proto ? t('原型') : t('已持有')}</span>`;
+}
+
+/** Bond chips (the bonds derived from the operator's factions; 协防 when none matches). */
+function Bonds({ bonds }) {
+  return html`<span class="diy-bonds">${(bonds || []).map((b) => html`<span key=${b} class="diy-bond"><${BondGlyph} bondId=${b} /><span>${bondName(b)}</span></span>`)}</span>`;
+}
+
+/** One slot: the pick (operator, class, bonds, skill, module, an owned pick's 潜能 / 练度) or an empty slot to fill. */
+function SlotCard({ m, slot, pick, illegal, onOpen, onClear, ops = {}, onOps = null }) {
+  const D = diyData();
+  const rec = pick ? slotRecord(slot.slotId, pick, D) : null;
+  const elite = pick ? slotRecord(slot.slotId, pick, D, { elite: true }) : null;
+  const label = t('{tier}阶 自选', { tier: slot.tier });
+  if (!rec) {
+    return html`<div class=${cx('diy-slot', `diy-slot--t${slot.tier}`, 'is-empty', pick && 'is-bad')} data-slot=${slot.slotId}>
+      <button type="button" class="diy-slot__fill" onClick=${() => onOpen(slot.slotId)} aria-label=${t('{slot}：选择干员', { slot: label })}>
+        <${TierChip} tier=${slot.tier} size="sm" />
+        <span class="diy-slot__plus"><${Icon} name="plus" /></span>
+        <b>${t('选择干员')}</b>
+        <small>${t('调度中心等级 {level} 起出现在商店', { level: slot.shopLevel })}</small>
+      </button>
+      ${pick ? html`<p class="diy-slot__bad"><${Icon} name="warn" />${t('这项自选在当前版本不可用，开局时会被移除')}</p>` : null}
+    </div>`;
+  }
+  const proto = !!pick && D.backups?.diy?.prototypes?.[slot.tier]?.includes(pick.charId);
+  const sk = rec.skill;
+  const mod = elite?.module?.active ? elite.module : null;
+  return html`<div class=${cx('diy-slot', `diy-slot--t${slot.tier}`, illegal && 'is-bad')} data-slot=${slot.slotId} data-char=${rec.charId}>
+    <div class="diy-slot__art"><${OperatorImage} m=${m} chess=${elite || rec} portrait fallback=${html`<b>${[...(rec.name || '?')][0]}</b>`} /></div>
+    <div class="diy-slot__body">
+      <div class="diy-slot__head"><${TierChip} tier=${slot.tier} size="sm" /><span class="diy-slot__label">${label}</span><${KindTag} proto=${proto} /></div>
+      <b class="diy-slot__name">${rec.name}</b>
+      <small class="diy-slot__class">${classLine(rec)}</small>
+      <${Bonds} bonds=${rec.bonds} />
+      <span class="diy-slot__kit" data-skill=${sk?.index ?? ''}>
+        <${Img} src=${skillRecordIconUrl(m, sk, { empty: false })} class="diy-slot__sicon" fallback=${html`<b class="num">${skillLabel(sk?.index)}</b>`} />
+        <span><b class="num">${skillLabel(sk?.index)}</b> ${sk?.name || ''}${proto ? html` <small class="t-dim">${t('（锁定）')}</small>` : null}</span>
+      </span>
+      <span class="diy-slot__kit" data-module=${mod ? mod.id : 'none'}>
+        ${mod ? html`<${Img} src=${moduleTypeIconUrl(data.get('local'), mod.type)} class="diy-slot__micon" fallback=${html`<b class="num">${moduleBadge({ typeName: mod.type })}</b>`} />` : html`<span class="diy-slot__micon diy-slot__micon--none">—</span>`}
+        <span>${mod ? html`<b class="num">${mod.type || ''}</b> ${mod.name || ''}` : t('不装备模组')} <small class="t-dim">${t('（精锐时生效）')}</small></span>
+      </span>
+      ${proto ? html`<small class="diy-slot__cult t-dim">${t('原型干员没有潜能与练度')}</small>`
+        : onOps ? html`<span class="diy-slot__cult"><${CultivationSelects} charId=${rec.charId} ops=${ops} onSet=${onOps} /></span>` : null}
+      <${OperatorVoice} charId=${rec.assets?.voice || rec.charId} />
+      ${illegal ? html`<p class="diy-slot__bad"><${Icon} name="warn" />${t('这项自选在当前版本不可用，开局时会被移除')}</p>` : null}
+    </div>
+    <div class="diy-slot__acts">
+      <${Button} variant="secondary" size="sm" icon="refresh" data-testid="diy-change" onClick=${() => onOpen(slot.slotId)}>${t('更换')}<//>
+      <${Button} variant="ghost" size="sm" icon="close" data-testid="diy-clear" onClick=${() => onClear(slot.slotId)}>${t('清空')}<//>
+    </div>
+  </div>`;
 }
 
 /**
@@ -183,11 +241,11 @@ export function DiyDetail({ m, slot, pick, ops = {}, onOps = null, level = 'elit
  * The choices of one picker row (ui/diyModel.js pickChoices) behind a memo: the tier-6 list holds ~81 operators and every
  * row draws its skills and modules, so a search keystroke must not recompose all of them. The memo belongs to the loaded
  * backups.json — a language switch or a data reload replaces that object and drops the memo with it; nothing is cached
- * while the data is absent.
+ * while the data is absent. The official picker's cards read the same memo (screens/diyDeck.js, §37.405).
  */
 let choicesOf = null;
 const choicesMemo = new Map();
-function rowChoices(charId, slotId, D) {
+export function rowChoices(charId, slotId, D) {
   const backups = D?.backups ?? null;
   if (!backups) return pickChoices(charId, slotId, D);
   if (choicesOf !== backups) { choicesOf = backups; choicesMemo.clear(); }
@@ -376,4 +434,48 @@ export function DiyPickerView({ m, slot, picks, kitted, onDone, onClose, onClear
       <${Button} variant="primary" icon="check" data-testid="diy-confirm" disabled=${!ch} onClick=${() => onDone(ch.proto ? { charId: draft.charId } : draft)}>${t('确认')}<//>
     </footer>
   </section>`;
+}
+
+/**
+ * The tab's body: the four slots by tier, and the picker of the slot being filled (`picking`, kept here).
+ * @param {{ m: any, picks: Record<string, any>, legal: Record<string, any>, kitted: string[]|null,
+ *   onSet: (slotId: string, pick: any) => void, ops?: Record<string, any>,
+ *   onOps?: ((charId: string, patch: { potential?: number, cultivate?: number }) => void) | null }} props
+ *   `ops` / `onOps`: the stored 潜能 / 练度 and their setter (0.2.2 — an owned pick's card shows its selects)
+ */
+export function DiyPanel(props) {
+  const [picking, setPicking] = useState(null);
+  return DiyPanelView({ ...props, picking, onPicking: setPicking });
+}
+
+/** The tab's view (no hooks: the tests draw it): `picking` = the slot being filled, or null. */
+export function DiyPanelView({ m, picks, legal, kitted, onSet, picking, onPicking: setPicking, ops = {}, onOps = null, pluginControl = null }) {
+  const slots = diySlotList(diyData());
+  const slot = picking ? slots.find((s) => s.slotId === picking) : null;
+  const tiers = [...new Set(slots.map((s) => s.tier))];
+  const limits = data.get('config')?.diyBringLimits;
+  const cap5 = limits && (limits[5] ?? limits['5']);
+  const cap6 = limits && (limits[6] ?? limits['6']);
+  const sixEach = slots.filter((s) => s.tier === 5).length >= 6 && slots.filter((s) => s.tier === 6).length >= 6;
+  const bringLead = sixEach && Number.isInteger(cap5) && cap5 === cap6;
+  const lead = bringLead
+    ? t('5阶与6阶各有 {slots} 个自选名额。进入模拟时每阶至多带入 {n} 名，未选择的干员不会进入本次模拟。', { slots: 6, n: cap5 })
+    : t('5阶与6阶各有两个自选名额：选择持有的 6★ 干员（任选技能与模组）或原型干员（技能锁定）。自选干员只出现在你自己的商店里，调度中心达到该阶等级后才会刷新，价格与同阶干员相同；盟约按干员实际所属阵营分配，没有特质。');
+  return html`<main class="diy" data-testid="diy">
+    <div class="own__bar">
+      <p class="own__lead">${lead}</p>
+      ${pluginControl ? html`<div class="diy__plug">${pluginControl}</div>` : null}
+    </div>
+    <div class="diy__body">
+      ${tiers.map((tier) => html`<section key=${tier} class="own-tier diy-tier" data-tier=${tier} aria-label=${t('{tier}阶', { tier })}>
+        <h3 class="own-tier__head"><${TierChip} tier=${tier} size="sm" /><span class="num">${ROMAN[tier]}</span><span>${t('阶')}</span></h3>
+        <div class="diy-grid">
+          ${slots.filter((s) => s.tier === tier).map((s) => html`<${SlotCard} key=${s.slotId} m=${m} slot=${s} pick=${picks[s.slotId] || null}
+            illegal=${!!picks[s.slotId] && !legal[s.slotId]} onOpen=${setPicking} onClear=${(id) => onSet(id, null)} ops=${ops} onOps=${onOps} />`)}
+        </div>
+      </section>`)}
+    </div>
+    ${slot ? html`<${DiyPicker} m=${m} slot=${slot} picks=${picks} kitted=${kitted} ops=${ops} onOps=${onOps} onClose=${() => setPicking(null)}
+      onDone=${(pick) => { onSet(slot.slotId, pick); setPicking(null); }} />` : null}
+  </main>`;
 }

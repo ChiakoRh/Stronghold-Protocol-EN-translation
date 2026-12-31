@@ -1,13 +1,13 @@
 // test/render/vfx-pathfx.test.js — (fork) the official line / path effects whose points a kit fx carries (effect-gaps
-// audit 2, fix #8): render/vfx/pathfx.js edgeLoops / pathCorners and PathFx — 国度's kingdom (tiles + edge), 予愿安洁莉娜
-// S3's range line that follows her, 谬因 S2's beam line through her 中继器.
+// audit 2, fix #8): render/vfx/pathfx.js edgeLoops and PathFx — 国度's kingdom (tiles + edge), 予愿安洁莉娜 S3's range
+// line that follows her, 引星棘刺 S3's area line. (谬因 S2's beam is upstream 0.4.2's `path` binding: vfx-r88-g3.test.js.)
 
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { edgeLoops, pathCorners, tileSig, PathFx, PATH_BINDINGS, pathBindingKeys } from '../../public/js/render/vfx/pathfx.js';
+import { edgeLoops, tileSig, PathFx, PATH_BINDINGS, pathBindingKeys } from '../../public/js/render/vfx/pathfx.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const xy = (loop) => loop.map((p) => [p.x, p.y]);
@@ -50,15 +50,9 @@ describe('edgeLoops', () => {
   });
 });
 
-test('pathCorners: start, every turn, end', () => {
-  const p = [[9, 2], [9, 3], [9, 4], [10, 4], [11, 4], [11, 5], [11, 6]];
-  assert.deepEqual(pathCorners(p), [0, 2, 4, 6]);
-  assert.deepEqual(pathCorners([[1, 1], [1, 2]]), [0, 1]);
-});
-
 test('PATH_BINDINGS names official prefabs only (extracted when the local fx folder is present)', () => {
   const keys = pathBindingKeys();
-  assert.ok(keys.includes('dminon_range_line_01') && keys.includes('aglna2_skill_03_range_line_01') && keys.includes('aphris_skill_02_line_01') && keys.includes('thorn2_skill_03_line'));
+  assert.ok(keys.includes('dminon_range_line_01') && keys.includes('aglna2_skill_03_range_line_01') && keys.includes('thorn2_skill_03_line'));
   const dir = path.join(ROOT, 'public/assets/local/fx/prefabs');
   if (!existsSync(dir)) return;
   for (const k of keys) assert.ok(existsSync(path.join(dir, `${k}.json`)), `${k} extracted`);
@@ -143,23 +137,6 @@ describe('PathFx', () => {
     p.skillOff(3);
     assert.equal(frame().length, 0, 'gone with the skill');
   });
-  test('谬因 S2: one line from her muzzle through the turns to the end, the start, a waypoint on each 中继器 and the end point; gone with the skill', () => {
-    const { w, views, played, frame } = fakeWiring();
-    const p = new PathFx(w);
-    const v = { id: 1, x: 2, y: 9, z: 0, info: { id: 1 } };
-    views.set(1, v);
-    const pathT = [[9, 2], [9, 3], [9, 4], [10, 4], [11, 4], [11, 5], [11, 6]];
-    assert.equal(p.simFx('beam', 2, 9, { id: 1, skill: 'aphris:beam', path: pathT, relays: [2] }, U(1, 'skchr_aphris_2', v)), true);
-    const [line] = frame();
-    assert.equal(line.key, 'aphris_skill_02_line_01');
-    assert.equal(line.pts.length, 4, 'muzzle, (9, 4), (11, 4), (11, 6)');
-    assert.deepEqual(line.pts.slice(1).map((q) => [q[0] + 10, q[1] + 9, q[2]]), [[4, 9, -0.65], [4, 11, -0.65], [6, 11, -0.65]], 'at the waypoints\' fixed height 0.65');
-    assert.deepEqual(played.map((x) => x.key), ['aphris_skill_02_start_01', 'token_aphris_pc_skill_02_buff_01', 'aphris_skill_02_line_point_01']);
-    assert.deepEqual(played[1].at, [4, 9, 0.65], 'the waypoint on the 中继器 tile');
-    p.skillOff(1);
-    assert.equal(frame().length, 0);
-    assert.ok(played.every((x) => !x.h.alive));
-  });
   test('引星棘刺 S3: one closed line through the area corners per polyKey, the zone fxs stay the kit ones, gone after the duration', () => {
     const { w, views, frame, tick, spawned } = fakeWiring();
     const p = new PathFx(w);
@@ -193,6 +170,6 @@ describe('PathFx', () => {
     const p = new PathFx(w);
     assert.equal(p.simFx('beam', 0, 0, { id: 1, path: [[0, 0], [0, 1]] }, U(1, 'skchr_other_2', { id: 1 })), false);
     assert.equal(played.length, 0);
-    assert.ok(Object.keys(PATH_BINDINGS).includes('skchr_aphris_2'));
+    assert.equal(Object.keys(PATH_BINDINGS).includes('skchr_aphris_2'), false, 'upstream 0.4.2 FX_BINDINGS path binding owns 谬因 S2');
   });
 });

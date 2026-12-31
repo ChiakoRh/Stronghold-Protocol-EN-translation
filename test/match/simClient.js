@@ -18,6 +18,7 @@ import assert from 'node:assert/strict';
 import { createBattleFromSpec, compactResult, battleProgress, attachLpMeter } from '../../server/sim/spec.js';
 import { RehearsalRun } from '../../server/sim/rehearsal.js';
 import { validateC2S } from '../../shared/protocol.js';
+import { leaderOpsFromBattle } from '../../shared/leaderOps.js';
 import { TICK } from '../../server/sim/constants.js';
 
 const SLICE_MS = 250;
@@ -146,6 +147,8 @@ export class SimClient {
         if (Number.isFinite(p.degen)) msg.degen = Math.max(0, Math.min(1e13, p.degen));
         if (Number.isFinite(p.degenGate)) msg.degenGate = Math.max(0, Math.min(1000, p.degenGate));
       }
+      const ops = leaderOpsFromBattle(e.battle);
+      if (ops) msg.ops = ops;
     } else {
       msg.leaks = p.leaks;
       // 联防: the leakers' enemies still standing (like public/js/battle/runner.js)

@@ -149,7 +149,7 @@ export class FxGL {
    * (fork) The program of a started link once it checks out (blocks until the compile is done), else an error. One
    * status query — the link's; a failed link then names the shader that did not compile. (fork, 2026-12-13) Every query
    * is a synchronous round trip to the GPU process, which waits behind its queue: at a battle's start a compile status
-   * asked after COMPLETION_STATUS_KHR said done still took 28–136 ms (docs/history/0.3.4.md §37.124).
+   * asked after COMPLETION_STATUS_KHR said done still took 28–136 ms (docs/history/0.4.0.md §37.482).
    */
   _linked({ prog: p, v, f }) {
     const gl = this.gl;

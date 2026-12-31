@@ -20,7 +20,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { VERSIONS } from '../../shared/versions.js';
+import { VERSIONS, DEFAULT_VERSION } from '../../shared/versions.js';
 import { textProblems } from '../e2e/text-fit.mjs';
 import { gpuArgs } from '../../tools/perfbench.mjs';
 import { matrix, groupBy, LONGEST_LANG } from '../helpers/matrix.js';
@@ -39,7 +39,8 @@ describe('干员调配 卡片视图 (real server, headless Chrome)', { skip: !EN
   before(async () => {
     const { startServer } = await import('../../server/index.js');
     const puppeteer = (await import('puppeteer-core')).default;
-    srv = await startServer({ port: 0, host: '127.0.0.1', quiet: true, versions: { enabled: 'all' } });
+    // every version on, the lobby on 第二期下半 as the suite was written (a stock server's lobby starts on 规程 since 2026-11-09)
+    srv = await startServer({ port: 0, host: '127.0.0.1', quiet: true, versions: { enabled: 'all', default: DEFAULT_VERSION } });
     base = `http://127.0.0.1:${srv.port}`;
     browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--mute-audio', ...gpuArgs()] });
     mkdirSync(OUT, { recursive: true });
@@ -53,7 +54,13 @@ describe('干员调配 卡片视图 (real server, headless Chrome)', { skip: !EN
     const problems = [];
     page.on('console', (m) => { if (m.type() === 'error') problems.push(`console: ${m.text()}`); });
     page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
-    page.on('requestfailed', (r) => { if (!/fonts\.(googleapis|gstatic)/.test(r.url())) problems.push(`requestfailed: ${r.url()} ${r.failure()?.errorText}`); });
+    page.on('requestfailed', (r) => {
+      const err = r.failure()?.errorText || '';
+      // an <img> removed or re-pointed while it loads (a version switch redraws the lobby under the overlay): the browser
+      // cancels the old request — not a failure of the page (test/e2e/client.mjs ignores the same)
+      if (err === 'net::ERR_ABORTED' && /\.(png|webp|jpe?g|gif|svg|mp3|ogg|wav|m4a)(\?|$)/.test(r.url())) return;
+      if (!/fonts\.(googleapis|gstatic)/.test(r.url())) problems.push(`requestfailed: ${r.url()} ${err}`);
+    });
     page.on('response', (r) => { if (r.status() >= 400) problems.push(`http ${r.status()}: ${r.url()}`); });
     await page.evaluateOnNewDocument(() => {
       localStorage.setItem('sp.name', '卡片测试');
@@ -181,7 +188,6 @@ describe('干员调配 卡片视图 (real server, headless Chrome)', { skip: !EN
         diy: [...document.querySelectorAll('.lo-op--diy')].map((d) => Number(d.dataset.diyTier)),
         rows: new Set([...document.querySelectorAll('.lo-tgroup[data-tier="1"] .lo-op')].map((c) => Math.round(c.getBoundingClientRect().top))).size,
         scrolls: (() => { const d = document.querySelector('.lo-deck'); return d.scrollWidth > d.clientWidth; })(),
-        bar: document.querySelectorAll('.lo-bbar__tier').length,
         stored: localStorage.getItem('sp.pref.loadout.details'),
         sides: document.querySelectorAll('.lo-op[data-chess] .lo-op__side').length,
         modsShown: [...document.querySelectorAll('.lo-op[data-chess] .lo-op__mods')].map((m) => [m.querySelector('.lo-op__mlist'), m.querySelector('.lo-op__mstep:not(.is-always)')]
@@ -192,6 +198,7 @@ describe('干员调配 卡片视图 (real server, headless Chrome)', { skip: !EN
         marks: [...document.querySelectorAll('.lo-tmark')].map((mk) => (mk.querySelector('img.lo-tmark__art') ? 'art' : mk.querySelector('.lo-tmark__css') ? 'css' : '?')),
         slogan: getComputedStyle(document.querySelector('.lo-tmark'), '::after').content,
         tagInManifest: !!globalThis.__SP__.data.get('assets')?.ui?.['shopLevelSprite/shop_level_tag_1'],
+        clear: (() => { const d = document.querySelector('.lo-deck').getBoundingClientRect(), i = document.querySelector('.lo-idx').getBoundingClientRect(); return d.right <= i.left + 1; })(),
       }));
       assert.equal(deck.cards, 112, 'every visible chess as a card');
       assert.equal(deck.sides, 112, 'every card has its skill / module column');
@@ -400,7 +407,7 @@ describe('干员调配 卡片视图 (real server, headless Chrome)', { skip: !EN
       // the drawer open → 干员持有 → ONE Esc closes the overlay (no hidden layer swallows it)
       await page.click(`.lo-op[data-chess="${INSIDE}"] .lo-op__pick`);
       await page.waitForSelector('[data-testid="loadout-drawer"]', { visible: true });
-      await page.click('[data-testid="loadout-ownership"]');
+      await page.evaluate(async () => { (await import('/js/ui/loadoutSync.js')).loadoutStore.set({ tab: 'ownership' }); });
       await page.waitForFunction(() => document.querySelector('.lo-top__title')?.textContent.trim() === '干员持有', { timeout: 5000 });
       await escape(page);
       await page.waitForFunction(() => !document.querySelector('.lo'), { timeout: 3000 });
@@ -420,12 +427,9 @@ describe('干员调配 卡片视图 (real server, headless Chrome)', { skip: !EN
         return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
       }).map((el) => (el.closest('[data-testid="loadout-deck-locked"]') ? 'chip' : el.closest('[class]')?.className || el.tagName)));
       assert.deepEqual(await lockSays(), [], 'not locked: nothing said');
-      const unlockedNote = await page.$eval('.lo-top__note', (el) => el.textContent);
       await page.evaluate(async () => { (await import('/js/ui/loadoutSync.js')).loadoutStore.set({ sync: 'locked' }); });
       await page.waitForSelector('[data-testid="loadout-deck-locked"]', { visible: true, timeout: 5000 });
-      assert.deepEqual(await lockSays(), ['chip'], 'locked: once, in the bottom bar');
-      assert.equal(await page.$('.lo-top__note'), null, 'the top bar drops its note');
-      assert.ok(unlockedNote && !/锁定/.test(unlockedNote), unlockedNote);
+      assert.deepEqual(await lockSays(), ['chip'], 'locked: once, the chip');
       assert.ok((await page.$eval('[data-testid="loadout-deck-locked"]', (el) => el.title)).includes('下一局生效'), 'the full notice in the chip\'s title');
       assert.equal(await page.$eval(`${side} .lo-q--skill[data-skill="1"]`, (b) => b.disabled), false, 'the column stays live');
       await page.click(`.lo-op[data-chess="${INSIDE}"] .lo-op__pick`);
@@ -462,12 +466,13 @@ describe('干员调配 卡片视图 (real server, headless Chrome)', { skip: !EN
     try {
       await openOverlay(page);
       await page.waitForSelector('[data-testid="loadout-deck"] .lo-op[data-chess]', { visible: true });
-      // measured once the 转场 (lo-tr-*: the bottom bar rises into place) is over
+      // measured once the 转场 (lo-tr-*: the index slides into place) is over
       await page.waitForFunction(() => !document.querySelector('.lo')?.getAnimations({ subtree: true })
         .some((a) => /^lo-tr-/.test(String(a.animationName)) && a.playState === 'running'));
       await layoutAll(page, true);
       const fit = await page.evaluate(() => {
-        const vh = window.innerHeight;
+        const vh = window.innerHeight, vw = window.innerWidth;
+        const idx = document.querySelector('.lo-idx').getBoundingClientRect();
         const bar = document.querySelector('.lo-bbar').getBoundingClientRect();
         const cards = [...document.querySelectorAll('.lo-tgroup[data-tier="1"] .lo-op')].map((c) => c.getBoundingClientRect());
         const btns = [...document.querySelectorAll('.lo-op[data-chess]')].flatMap((op) => {
@@ -532,4 +537,5 @@ describe('干员调配 卡片视图 (real server, headless Chrome)', { skip: !EN
       assert.deepEqual(problems, []);
     } finally { await ctx.close(); }
   });
+
 });

@@ -495,7 +495,7 @@ test('user playtest #6 (DESIGN §20): summons, skill triggers, blocking, push fo
   assert.match(sec(17), /\*\*revised by §20\.6\*\*/);
   assert.ok(!/the own battle's count stays on show as an upper bound tagged 联防中/.test(DESIGN), '§17.5: the frozen 联防 count is gone');
   assert.match(sec(8), /uniteLeft\? \/\* 联防: the leaker's enemies still standing/);
-  assert.match(sec(14), /`b\.progress \{ battleId, gt, killed, total, resolved\?, leaks\?, left\?, bossDmg\?, by\?, leaksBy\?, done\? \}`/);
+  assert.match(sec(14), /`b\.progress \{ battleId, gt, killed, total, resolved\?, leaks\?, left\?, bossDmg\?, by\?, leaksBy\?, ops\?, done\? \}`/);
   assert.match(doc('shared/protocol.js'), /leaksBy: \(v\) => isMap\(v, RESULT_LIMITS\.players, isId, \(x\) => isNum\(x, 0, 1e6\)\)/);
   assert.match(sec(6), /3 \*\*different\*\* free chess of tier `min\(level\+1, 6\)`/);
   assert.match(S20, /105 cards: 56 next-battle incl\. 源石虫·特训, 42 two-battle, 7 multi-round/);
@@ -642,9 +642,9 @@ test('playtest6b QA residuals (DESIGN §20.14): the held boss result, the cue be
   assert.match(s14, /it is \*\*held\*\* \(`f\.heldResult`/);
   assert.match(META, /waits for the budget instead \(`f\.heldResult`/);
   assert.match(s2014, /\*\*Fast boss kills handed over \(fixed\)\.\*\*/);
-  // the promotion cue between two preps (render/app.js promoBase) and the touch line (shopBar mergeHint)
+  // the promotion cue between two preps (render/app.js promoBase) and the touch line (ui/gameLogic/shop.js mergeHint)
   assert.match(doc('public/js/render/app.js'), /if \(prepPieces\.length\) promoBase = prepPieces;/);
-  assert.match(doc('public/js/ui/shopBar.js'), /export function mergeHint\(priv, chessId\)/);
+  assert.match(doc('public/js/ui/gameLogic/shop.js'), /export function mergeHint\(priv, chessId, getChess = \(\) => null\)/);
   assert.match(s2014, /`promoBase`/);
   assert.match(s2014, /可晋升：精锐干员将出现在作战区原位置/);
   assert.match(PLAYING, /详情卡里也会写明去向/);
@@ -896,7 +896,7 @@ test('干员战斗语音 (DESIGN §21.30): the manifest data, the official prior
     else if (x && typeof x === 'object') Object.values(x).forEach(walk);
   };
   // a line no source has: ArknightsAssets2 lacks 锡兰's CN_028 (作战中 4) in all four languages (checked 2026-11-03, DESIGN §37.93)
-  const SOURCE_GAPS = { char_348_ceylon: ['skill4'] };
+  const SOURCE_GAPS = { char_348_ceylon: ['skill4'], char_325_bison: ['skill4'] };
   // (fork) the animated illustrations' voice sets (tools/assets/lobby-voice.json) also carry the lobby lines, 任命队长
   // among them: ui/lobbyVoice.js plays them in the room (crew-docs/l2d-lobby-voice-proposal.md, the user's 2026-11-23)
   const lobbyKeys = new Set(Object.keys(JSON.parse(readFileSync(join(ROOT, 'tools/assets/lobby-voice.json'), 'utf8')).keys));

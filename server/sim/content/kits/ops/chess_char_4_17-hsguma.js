@@ -58,6 +58,8 @@ export default withDefaults({
               for (const e of sawTargets(battle, unit)) {
                 if (!e.alive) continue;
                 battle.dealDamage(unit, e, { amount: unit.s.atk, type: 'phys', isSkill: true, tags: ['skill', 'hsguma:s3'] });
+                // cosmetic fx (round 86)
+                battle.fx('fxHit', { x: e.x, y: e.y, id: unit.id, target: e.id, skill: 'hsguma:s3' });
               }
               if (!(s.dur - s.next > S3_LAST + 1e-9)) { s.next = Infinity; break; }
               s.next += S3_INTERVAL;

@@ -1,8 +1,10 @@
 // Real browser / server checks for local identity recovery, per-operator voice, install offers and large text.
 import { seedReleaseRead } from '../helpers/releaseNotes.js';
+import { seedLoadoutView } from '../helpers/loadoutView.js';
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
+import { DEFAULT_VERSION } from '../../shared/versions.js';
 const CHROME = process.env.CHROME_PATH || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const ENABLED = process.env.SP_E2E === '1' && existsSync(CHROME);
 describe('0.2.3 follow-up client features', { skip: !ENABLED }, () => {
@@ -10,7 +12,9 @@ describe('0.2.3 follow-up client features', { skip: !ENABLED }, () => {
   before(async () => {
     const { startServer } = await import('../../server/index.js');
     const puppeteer = (await import('puppeteer-core')).default;
-    server = await startServer({ port: 0, host: '127.0.0.1', quiet: true });
+    // written on 盟约 (第二期下半): a room created without a version is the server default's — on a stock server 规程,
+    // whose content the page must load before room.start (CONTENT_NOT_READY)
+    server = await startServer({ port: 0, host: '127.0.0.1', quiet: true, versions: { default: DEFAULT_VERSION } });
     base = `http://127.0.0.1:${server.port}`;
     browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--mute-audio', '--no-sandbox'] });
   });
@@ -22,6 +26,7 @@ describe('0.2.3 follow-up client features', { skip: !ENABLED }, () => {
     await page.evaluateOnNewDocument(() => { localStorage.setItem('sp.name', 'Recovery Test'); sessionStorage.setItem('sp.entered', '1'); });
     await seedReleaseRead(page);
     // this fork starts in English (ui/lang.js START_LANG); these checks read the Chinese msgids
+    await seedLoadoutView(page); // written on the list view (the card view is the default since 2026-11-30)
     await page.goto(`${base}/?lang=zh`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => globalThis.__SP__?.store.get().connection.status === 'online' && document.querySelector('.lobby-screen'));
     return page;
@@ -163,19 +168,21 @@ describe('0.2.3 follow-up client features', { skip: !ENABLED }, () => {
     const ctx = await browser.createBrowserContext();
     try {
       const page = await pageIn(ctx, true);
-      // this fork: the square picker (ui/voiceLang.js) on upstream's settings.voiceOverrides
-      const open = async () => { await page.evaluate(async () => (await import('/js/ui/loadoutSync.js')).openLoadout()); await page.waitForSelector('.lo-op[data-chess] .lo-op__pick'); await page.click('.lo-op[data-chess] .lo-op__pick'); await page.waitForSelector('[data-voice-char] [data-lang]', { visible: true }); };
+      const open = async () => { await page.evaluate(async () => (await import('/js/ui/loadoutSync.js')).openLoadout()); await page.waitForSelector('.lo-card__pick'); await page.click('.lo-card__pick'); await page.waitForSelector('[data-voice-char] [role="combobox"]', { visible: true }); };
+      const chooseVoice = async (value) => {
+        await page.click('[data-voice-char] [role="combobox"]');
+        await page.waitForSelector(`[data-voice-char] [role="option"][data-value="${value}"]`, { visible: true });
+        await page.click(`[data-voice-char] [role="option"][data-value="${value}"]`);
+      };
       await open();
       const id = await page.$eval('[data-voice-char]', (e) => e.dataset.voiceChar);
-      const def = await page.$eval('[data-voice-char] [aria-checked="true"]', (e) => e.dataset.lang);
-      const pick = await page.$eval('[data-voice-char] [aria-checked="false"]', (e) => e.dataset.lang);
-      await page.click(`[data-voice-char] [data-lang="${pick}"]`);
-      assert.equal(await page.evaluate(async (id) => (await import('/js/audio.js')).audio.voiceOverrides[id], id), pick);
+      await chooseVoice('jp');
+      assert.equal(await page.evaluate(async (id) => (await import('/js/audio.js')).audio.voiceOverrides[id], id), 'jp');
       await page.reload({ waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => globalThis.__SP__?.store.get().connection.status === 'online');
       await open();
-      assert.equal(await page.$eval('[data-voice-char] [aria-checked="true"]', (e) => e.dataset.lang), pick);
-      await page.click(`[data-voice-char] [data-lang="${def}"]`);
+      assert.equal(await page.$eval('[data-voice-char] [role="combobox"]', (e) => e.dataset.value), 'jp');
+      await chooseVoice('');
       assert.equal(await page.evaluate((id) => JSON.parse(localStorage.getItem('sp.pref.settings')).voiceOverrides[id], id), undefined);
     } finally { await ctx.close(); }
   });

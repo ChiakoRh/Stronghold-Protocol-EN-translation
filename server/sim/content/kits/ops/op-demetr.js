@@ -73,7 +73,7 @@ const X2 = Object.freeze([[2, -1], [2, 0], [2, 1], [1, -2], [1, -1], [1, 0], [1,
   [0, 2], [-1, -2], [-1, -1], [-1, 0], [-1, 1], [-1, 2], [-2, -1], [-2, 0], [-2, 1]]);
 /** "因返回而部署时获得短暂的不死" (PRTS 备注; no number): his return clip, Skill_3_Back 0.5 s [ASSUMED]. */
 export const RETURN_UNDYING = 0.5;
-/** 【手段】 on an enemy (one per enemy) and its 停顿 at the S2 cap; the 【手段】 refresh tick (PRTS 备注 "每0.1秒自然更新一次"). */
+/** 【手段】 on an enemy (one per source; a lone 贝洛内 keeps MEANS_KEY, each further one is MEANS_KEY#id) and its 停顿 at the S2 cap; the 【手段】 refresh tick (PRTS 备注 "每0.1秒自然更新一次"). */
 export const MEANS_KEY = 'talent:demetr:means';
 export const MEANS_SLUG_KEY = 'talent:demetr:means:sluggish';
 const MEANS_TICK = 0.1;
@@ -130,7 +130,8 @@ function syncCuts(e) {
 
 /**
  * 停顿 while any source's own stacks are at its S2 cap (demetr_t1[def_dec_core] creates sluggish[inf] when cur_stack
- * equals s2_limited_stack_cnt). The engine keeps one MEANS_SLUG_KEY buff for it, as before this change; it lasts as long
+ * equals s2_limited_stack_cnt). The engine keeps one MEANS_SLUG_KEY buff for it, as before this change — one
+ * buff, not a product of several [ASSUMED: the DB buff sluggish[inf] is same-key and does not stack] — lasting as long
  * as the longest such 【手段】.
  */
 function syncSluggish(battle, e) {

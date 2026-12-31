@@ -9,6 +9,7 @@
 // (`ops`, synced with room.loadout); the model is ui/loadoutModel.js opsOf / setOps.
 
 import { html, MicroLabel } from '../ui/components.js';
+import { ComboBox } from '../ui/comboBox.js';
 import { data } from '../data.js';
 import { opsOf } from '../ui/loadoutModel.js';
 import { CULTIVATE_EFFECTS, POTENTIAL_MIN, POTENTIAL_MAX, POTENTIAL_DEFAULT, CULTIVATE_DEFAULT } from '../../../shared/potential.js';
@@ -18,6 +19,8 @@ import { t, N_ } from '../../../shared/i18n.js';
 const cx = (...p) => p.flat().filter(Boolean).join(' ');
 const POTENTIALS = Array.from({ length: POTENTIAL_MAX - POTENTIAL_MIN + 1 }, (_, i) => POTENTIAL_MIN + i);
 const TIERS = CULTIVATE_EFFECTS.map((_, i) => i);
+/** (fork) The compact tier labels of the segmented 练度 select (the short forms: 未精英化 / 精英1 / 精英2 / 精英2 Lv.60). */
+const SHORT_NAMES = Object.freeze([N_('未精英化'), N_('精英1'), N_('精英2'), N_('精英2 Lv.60')]);
 /** Names while effects.json is not loaded (msgids; the data's own names win). */
 const FALLBACK_NAMES = Object.freeze([N_('未精英化'), N_('精英阶段1'), N_('精英阶段2'), N_('精英阶段2-60级')]);
 
@@ -57,6 +60,31 @@ export function cultivationView(charId, ops, tables = null) {
     potentialOn,
     changed: cur.cultivate !== CULTIVATE_DEFAULT || (potentialOn && cur.potential !== POTENTIAL_DEFAULT),
   };
+}
+
+/**
+ * Two compact selects — 潜能 and 练度 — of operator `charId` under the stored settings `ops` (a roster row, a 自选 slot).
+ * @param {{ charId: string, ops: Record<string, any>, onSet: (charId: string, patch: { potential?: number, cultivate?: number }) => void,
+ *   note?: string|null, disabled?: boolean }} props `note`: why the settings do not apply now (a 补位 stand-in), shown as
+ *   the tooltip; `disabled`: the controls are not the player's to change here (a 自选 pick another slot already holds)
+ */
+export function CultivationSelects({ charId, ops, onSet, note = null, disabled = false }) {
+  if (!charId) return null;
+  const cur = cultivationView(charId, ops);
+  const set = (patch) => onSet(charId, patch);
+  // a setting off the default stands out (mint); the default stays quiet — it is the same on every row
+  return html`<span class=${cx('lo-cult', cur.changed && 'is-changed', note && 'is-moot')} data-char=${charId} title=${note || undefined}>
+    ${cur.potentialOn ? html`<span class=${cx('lo-select', 'lo-cult__sel', 'lo-cult__pot', cur.potential !== POTENTIAL_DEFAULT && 'is-off')}>
+      <${ComboBox} value=${String(cur.potential)} label=${t('潜能')} data-cult="potential" disabled=${disabled}
+        options=${POTENTIALS.map((n) => ({ value: String(n), label: t('潜能 {n}', { n }) }))}
+        onChange=${(e) => set({ potential: Number(e.currentTarget.value) })} />
+    </span>` : null}
+    <span class=${cx('lo-select', 'lo-cult__sel', 'lo-cult__tier', cur.cultivate !== TIERS.length - 1 && 'is-off')} title=${note ? undefined : cultivateName(cur.cultivate)}>
+      <${ComboBox} value=${String(cur.cultivate)} label=${t('练度')} data-cult="cultivate" disabled=${disabled}
+        options=${TIERS.map((n) => ({ value: String(n), label: t(SHORT_NAMES[n]) }))}
+        onChange=${(e) => set({ cultivate: Number(e.currentTarget.value) })} />
+    </span>
+  </span>`;
 }
 
 /**

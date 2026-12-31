@@ -40,6 +40,21 @@ export function textProblems(rootSel, extraEllipsis = '') {
     const c = getComputedStyle(e);
     return c.position === 'absolute' && e.clientWidth <= 1 && e.clientHeight <= 1 && c.overflowX !== 'visible' && c.clipPath === 'inset(50%)';
   };
+  // the word of text node `n` around index `i` is wider than `el`'s content box (measured on one line in its font). The
+  // box unrounded (the used width; clientWidth rounds) and no slack: since the 规程 names in English for ja (§37.338)
+  // 「Lightningbearer」 at 小 on a phone is 36.17 px in Hiragino against a 35.7 px name box — wider, so break-word rightly
+  // breaks it — while the rounded 36 px plus 0.5 px called it a fit (§37.344)
+  const wordWider = (n, i, el) => {
+    const t = n.textContent;
+    let a = i, b = i;
+    while (a > 0 && !/\s/.test(t[a - 1])) a--;
+    while (b < t.length && !/\s/.test(t[b])) b++;
+    const cs = getComputedStyle(el), g = document.createElement('canvas').getContext('2d');
+    g.font = cs.font;
+    const box = parseFloat(cs.width) - (cs.boxSizing === 'border-box'
+      ? parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth) : 0);
+    return g.measureText(t.slice(a, b)).width > box;
+  };
   for (const root of document.querySelectorAll(rootSel)) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -104,8 +119,12 @@ export function textProblems(rootSel, extraEllipsis = '') {
           const p = n.textContent[i - 1] || ' ';
           if (prevTop != null && rr.top > prevTop + rr.height / 2) {
             const at = `${n.textContent.slice(Math.max(0, i - 6), i)}|${n.textContent.slice(i, i + 6)}`;
-            // (a player's name is any string: on a phone its second line may start inside a long word — §35.51)
-            if (!breakOk(p, c) && !el.closest('.seat__name')) { out.push(`broken inside a word (${at}): ${label}`); break; }
+            // (a player's name is any string: on a phone its second line may start inside a long word — §35.51; a picker's
+            // operator name breaks inside a word only when that word alone is wider than the tile: overflow-wrap
+            // break-word, English 「Thunderbringer」)
+            if (!breakOk(p, c) && !el.closest('.seat__name') && !(el.closest('.cardpick__name') && wordWider(n, i, el.closest('.cardpick__name')))) {
+              out.push(`broken inside a word (${at}): ${label}`); break;
+            }
             if (noStart.test(c)) { out.push(`a line starts with ${c} (${at}): ${label}`); break; }
           }
           prevTop = rr.top;

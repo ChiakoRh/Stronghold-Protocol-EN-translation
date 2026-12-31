@@ -116,7 +116,7 @@ classes and the content sets running at once — §11 and `docs/DEPLOY.md`.
   "id": "marathon",
   "name": { "zh": "马拉松模式", "en": "Marathon" },
   "version": "0.1.0",
-  "app": ">=0.3.0 <0.4.0",
+  "app": ">=0.4.0 <0.5.0",
   "api": 1,
   "class": "content",
   "scope": ["room"],
@@ -137,7 +137,8 @@ classes and the content sets running at once — §11 and `docs/DEPLOY.md`.
 | `id` | the folder name decides: `^[a-z0-9][a-z0-9-]{1,31}$` (it becomes part of record ids; lower case only); a different `id` in the file is a warning; script/trusted execution requires an explicit matching id in the verified manifest bytes |
 | `name`, `description` | a text in `sourceLang` or `{ "<lang>": "…" }`; `englishName` a text |
 | `version` | semver, required |
-| `app` | the game versions it is made for — `>=0.3.0 <0.4.0`, `0.3.x`, `^0.3.0` … (a pre-release counts as its release); required but for `lang`. Outside it: `compatible: false` and a warning (P1 refuses a gameplay plugin by default) |
+| `versions` | optional, non-empty array of unique official ids from `shared/versions.js`; gameplay plugins default to `["act2autochess"]` when absent; cosmetic plugins still apply to every version |
+| `app` | the game versions it is made for — `>=0.4.0 <0.5.0`, `0.4.x`, `^0.4.0` … (a pre-release counts as its release); required but for `lang`. Outside it: `compatible: false` and a warning (P1 refuses a gameplay plugin by default). 0.4.x also runs plugins made for the 0.3 line (`>=0.3.0 <0.4.0`, `0.3.x`, `^0.3.1` …): 0.4 kept the 0.3 plugin surface and only added `versions` (§37.231) |
 | `api` | the plugin API level, within `shared/constants.js` `PLUGIN_API` (`{ current: 2, min: 1 }`); required but for `lang`. A manifest that uses a part of level 2 (today `offers`, §10b) states `"api": 2` |
 | `class` | §2; every part the manifest names must belong to it |
 | `scope` | `room` (the host's choice for the whole room), `personal` (the player's own setting), `server` (trusted code only), as the class allows — `cosmetic`: room and/or personal; `content`, `script`: room; `ui`, `lang`: personal; `trusted`: server or room |
@@ -333,7 +334,9 @@ also takes away that entry's local-client model (`spineLocal`, which the client 
 that model: a model write the browser leaves out, or whose file fails to load, leaves the local model too. The split
 battle music `audio.bgm.combatAlts` (the mode's own 开战 tracks, 骑士之日 / 无畏者, fixed per round) is not something a
 plugin changes: the client plays it instead of `combat` in the rounds it covers, so a plugin's `combat` is heard only
-where no such track plays. A player's own lobby music (大厅背景与音乐, `ui/lobbyMedia.js`) outranks a plugin's
+where no such track plays. A track a plugin writes replaces that music in every version: the seasons' own tables
+(`audio.seasons`, including a version-id key when that sub-version's banks differ, docs/ASSETS.md "BGM" — 规程's lobby and leaders, 第一期's 开战, 第三期下半's own table) give that key up while the plugin is on
+(shared/plugins/visual.js layVisualOps walks every key). A player's own lobby music (大厅背景与音乐, `ui/lobbyMedia.js`) outranks a plugin's
 `audio.bgm.lobby` in that player's browser while it is switched on. Writing an
 entry the installation has needs the permission `assets.override`, a new entry `assets.add` — the decision the permission
 is: a write to a path whose entry the installation's manifest already has is an override, whatever it writes there, so an
@@ -348,7 +351,8 @@ carry several appearances under `skins`, one per key — the key `chars[<charId>
 installation's own skin id where its manifest has one (e.g. `char_003_kalts@boc#6`), else a name the plugin introduces;
 whatever wears a skin and the plugin have to agree on that key. A skin is a record of the same kinds the
 operator's own record has — `avatar`, `avatarE2`, `portrait`, `portraitE2`, `illust` and `spine.front` / `spine.back` —,
-plus `name` (1–64 characters: the skin's own name) and `group` (0–64 characters: its series), as that file writes them.
+plus `name` (1–64 characters: the skin's own name) and `group` (0–64 characters: its series), as that file writes them,
+and the outfit's own lines (below).
 An empty `group` is allowed because an entry a plugin adds may have no series — each of the 1388 operator skins of the
 official `.cache/gamedata/excel/skin_table.json` carries a non-empty `displaySkin.skinGroupName` —, so this is
 room for a plugin's own new entry, not the state of the manifest.
@@ -385,12 +389,43 @@ As the opening of this section says, the committed `data/assets.json` has no `sk
 path the installation's manifest does not carry yet and is `PLUGIN_REF` — it means something only once the installation's
 manifest has `skins` of its own; in this version only the fields of an operator's own record can be referenced.
 
+**An outfit's own lines (#733; PR #734 by @xcdoge, DESIGN §37.330).** An operator's skin may also carry the lines that
+outfit was recorded with: `voice` (the Chinese dub), `voiceJp`, `voiceEn`, `voiceKr` and `voiceNative` — the trees of
+`audio.voice` …, each keyed by the same slots (`start`, `faceEnemy`, `select`, `place`, `skill1` … — a slot of another
+shape is a warning) with one audio file or a list of 1–16, checked, packed into `plugin.lock.json` and served like any
+other sound (`schemas/overlay.schema.json` `$defs.operatorSkinRecord`). While a player's piece wears the outfit, a slot
+it has plays its lines instead of the operator's of the same dub, and a slot it lacks — no key, an empty list after the
+composition, a file that failed to load — plays the operator's own. The outfit never picks the dub: 设置「语音语言」, the
+per-operator choice and 本土语言 decide it as before, so an outfit with Chinese lines only is heard by a player of 中文,
+and by a player of another dub only where the operator has no line of that dub (the Chinese fallback, which needs
+Chinese selected for download). Nor do an outfit's `voiceEn` / `voiceKr` / `voiceNative` lines bring their dub: they
+play only where this server also has that tree for the operator, and without it a player of that dub hears 中文 — the
+outfit's Chinese line, else the operator's ([ASSUMED]: one dub for all of an operator's slots). The lines follow the seat that owns the unit, like its model — a teammate fielding the
+same operator speaks in their own outfit, 显示其他玩家的皮肤 off speaks with the operator's lines — (docs/SKINS.md "Outfit
+voices"). A summon's skin carries no lines.
+
+```json
+"skins": { "char_003_kalts@boc#6": { "name": "残余",
+  "voice": { "select": ["voice/cn/select1.mp3", "voice/cn/select2.mp3"], "skill3": "voice/cn/skill3.mp3" },
+  "voiceJp": { "select": ["voice/jp/select1.mp3", "voice/jp/select2.mp3"] } } }
+```
+
 **A summon's own appearances.** A token record may also carry `skins`, keyed by the id of the OWNER outfit that brings
 each appearance (not the token's own): official `skin_table.json` `charSkins[*].tokenSkinMap` is the source (e.g.
 `char_250_phatom@sale#4` → `token_10007_phatom_twin_sale#4`). A summon skin is the same record an operator skin is
-(pictures and Front/Back model), at most 64 per summon, under the same key rules. A summon has no picker and no
+(pictures and Front/Back model, without lines), at most 64 per summon, under the same key rules. A summon has no picker and no
 `room.skins` entry: it wears what its owner wears (docs/SKINS.md), so the client draws
 `tokens[<tokenId>].skins[<owner skin id>]` and falls back to the summon's own model.
+
+**The local extraction writes these records too.** `tools/local-extract/extract.py --only skins` (docs/ASSETS.md
+"Official outfits and the picture gallery") reverses `charSkins[*].tokenSkinMap` and writes
+`tokens[<tokenId>].skins[<owner skin id>]` into the same plugin and `skins.json` overlay as the operator outfits: the
+avatar is the 180×180 `tokenSkinId` Sprite of `spritepack/ui_char_avatar_*.ab` (optional: without it the record has no
+`avatar` and the summon's own is the fallback), the model is the `tokenSkinId` prefab of `skinpack/<tokenId>.ab`,
+and the record carries no `voice`. An appearance is written only for an owner outfit the
+run selected — `--only skins/<charId>` includes that operator's summons, and `--limit N` counts operator outfits only —
+and one summon keeps at most 64. The plugin asks for `assets.add` because 11 of the 59 summons are not among the 60
+`token_*` entries of `data/assets.json`; the other 48 are `assets.override`.
 
 **Wearing a skin — docs/SKINS.md.** The overlay above is what a *server's owner* installs and what a player switches on
 for themself (`scope: ["personal"]`, 设置 → 外观插件); **no room and no host is involved**, and this version has no
@@ -664,7 +699,7 @@ Since 0.3.1, a content plugin can carry only `rules`, with no data files or perm
 
 ```json
 { "manifest": 2, "id": "prep-rules", "name": "Prep rules", "version": "1.0.0",
-  "app": ">=0.3.1 <0.4.0", "api": 1, "class": "content", "scope": ["room"],
+  "app": ">=0.4.0 <0.5.0", "api": 1, "class": "content", "scope": ["room"],
   "rules": { "prepLoadout": "prep", "unequip": "allow" } }
 ```
 
@@ -914,12 +949,31 @@ the briefing, the result and the HUD, and left out of the statistics overview un
 cosmetic plugins only still plays the vanilla `cs` and counts as the original game (§9). DESIGN §32.6 keeps the
 decisions, the measurements and the open points.
 
-Gameplay plugins (content, script and trusted) work only in rooms of 第二期下半, the default version. On a server that
-enables the official versions (`SP_VERSIONS`, DESIGN §35.23), a room of another version refuses them: room.setPlugins
-and a version proposal answer VERSION_UNSUPPORTED (`roomSets.resolve({ gameplay: false })`); room.create of such a room
-leaves the server's default gameplay plugins off (warned once in the log), or answers VERSION_UNSUPPORTED when
-`plugins/config.json` fixes every room's plugins (`rooms: "fixed"`); the 插件 panel disables their switches. Cosmetic plugins carry over to every version; a proposal whose cosmetic plugins do not
-resolve on the target version is refused as well.
+Gameplay plugins (content, script and trusted) work in an official version only when their manifest's `versions`
+includes its id. Absent means `["act2autochess"]`, independently of the lobby default: existing plugins, templates and
+Forge imports stay 第二期下半-only. Every gameplay dependency must support the target too. `room.setPlugins` and
+`room.proposeVersion` return `VERSION_UNSUPPORTED` with the unsupported plugin and target version in the detail.
+`VERSION_UNSUPPORTED` means the mode/data is unavailable or a gameplay plugin does not declare the target;
+`PLUGIN_VERSIONS` rejects a malformed manifest declaration (see the error table).
+The 插件 panel enables matching plugins and explains a disabled switch; version proposals remain available in modded rooms.
+On `room.create`, compatible defaults apply and unsupported defaults (including incompatible requirements) are skipped
+with one log warning per selection/version. `rooms: "fixed"` keeps the entire fixed list and refuses an unsupported target.
+Cosmetic plugins carry over to every version. Other validation, permission, dependency and consent checks still apply.
+
+Composition starts from that official version's data and bounds. Unchanged files use `/data/versions/<slug>/`;
+changed files and bounds use the composition's own `/cs/<cs16>/`. A non-default gameplay composition includes `version`
+in its hash input and manifest; the plugin manifest bytes already cover `versions`. Default compositions keep their
+existing hash formula. The browser verifies the composed set and retains its version for data, art and loadout lookups.
+These unofficial matches use the **plugin host pool**, so every composition counts against `limits.maxSets` and the
+plugin host limit; official unmodded versions keep their separate pool (§35.23). This preserves the plugin watchdog,
+script isolation and owner gates without letting a new version bypass the plugin limits. Switching version recomposes
+the same plugins/settings; if gameplay no longer resolves when a vote completes, the original room remains intact.
+
+Studio's 信息 form offers official-version checkboxes for content, script and trusted manifests; 清单 also accepts the
+field. Folder/import checks and Studio's declarative checks validate against the declared versions. Templates and Forge
+conversion still omit it; authors must explicitly opt in. The existing template wizards and trial scenario pickers
+continue to use 第二期下半; this change adds no version-specific authoring wizard.
+
 
 | File | Role |
 |---|---|
@@ -928,6 +982,13 @@ resolve on the target version is refused as well.
 | `server/plugins/policy.js` | the server owner's `plugins/config.json` |
 | `server/match/host/` | the match hosts: `index.js` (one worker or child process per `cs`, the watchdog, the limits), `entry.js` (inside the worker: the bytes checked against `cs`, the data installed before the match code is imported), `proxy.js` (the lobby's room.match for a hosted match: Promise answers) |
 | `public/js/content.js` | the page's copy of the room's content set: downloaded, checked, handed to `data.js` and the battle runner, `room.contentReady` |
+
+**From the lobby** (PR #949, DESIGN §37.267). `plugins.preview { version?, plugins? }` (heavy rate-limit bucket) resolves a
+set for the lobby without holding it (at most 8 unheld sets stay cached, `MAX_KEPT`) and answers `ok` with `content` and the
+policy summary `policy { rooms, default }`; `plugins` left out = the server owner's defaults. `room.create { …, plugins? }`
+creates the room with that selection (left out: the defaults, as before); `rooms: off` / `fixed` apply as for
+`room.setPlugins`. The page installs the previewed set before its settings sync, so the 自选 / loadout pickers show the
+plugin operators; a lobby preview never sends `room.contentReady`.
 
 **Switching** (`room.setPlugins { plugins: [{ id, settings? }] }`). The host chooses plugins by id. The server adds what
 they require (shown as 「自动」), orders them (`shared/plugins/order.js`) and splits them by class: the cosmetic ones, and
@@ -1796,7 +1857,8 @@ lacks). The table below is generated from it (`node tools/plugin.mjs errors --wr
 | The plugin works, with a note in the check | `PLUGIN_TEXT` | “{where}” should be a text or { "<lang>": "text" }; it is ignored | Write "Name" or { "zh": "名字", "en": "Name" }. |
 | The plugin is not listed (skipped); the start log and check say why | `PLUGIN_LANG_CODE` | “{where}” is not a language code | Use a language code such as zh, en, ja, ko or zh-TW. |
 | The plugin is not listed (skipped); the start log and check say why | `PLUGIN_VERSION` | The plugin's "version" is missing or not a version number | Write three numbers such as "1.0.0"; raise it whenever the plugin changes (1.0.1, 1.1.0 …). (the studio fixes it in one click) |
-| The plugin is not listed (skipped); the start log and check say why | `PLUGIN_APP` | The game versions the plugin is made for, "app", are missing or not a range | Write a range such as ">=0.3.0 <0.4.0" (this game is {app}). (the studio fixes it in one click) |
+| The plugin is not listed (skipped); the start log and check say why | `PLUGIN_VERSIONS` | The supported official versions "versions" are invalid | Use a non-empty array of distinct official version ids; omission limits gameplay plugins to act2autochess. |
+| The plugin is not listed (skipped); the start log and check say why | `PLUGIN_APP` | The game versions the plugin is made for, "app", are missing or not a range | Write a range such as ">=0.4.0 <0.5.0" (this game is {app}). (the studio fixes it in one click) |
 | The plugin works, with a note in the check | `PLUGIN_APP_MISMATCH` | The plugin is made for the game {range}; this server is {app} | A cosmetic plugin still works (a reminder only). Once it is checked with this version, widen "app" to include {app}. (the studio fixes it in one click) |
 | The plugin is not listed (skipped); the start log and check say why | `PLUGIN_API` | The plugin API level "api" is missing, not an integer, or not supported | Write "api": {current} (this game supports {min}–{current}). (the studio fixes it in one click) |
 | The plugin is not listed (skipped); the start log and check say why | `PLUGIN_SCOPE` | "scope" is not one this class allows | A cosmetic plugin has ["room", "personal"]: room — the host switches it on for the whole room; personal — a player for themself in 设置. (the studio fixes it in one click) |
@@ -2272,7 +2334,7 @@ to unpack), `PLUGIN_FORGE_JSON` (parse, size, depth, a non-finite number or a nu
 `PLUGIN_FORGE_EXISTS` (the destination exists), `PLUGIN_FORGE_SCRIPT` (a script was not imported and was not run).
 
 The version written into a product is the pack's version when it is a restricted semver with no build metadata,
-otherwise `0.1.0` [ASSUMED]. `app` is `>=0.3.0 <0.4.0` and `api` is 1. A language-pack manifest omits `$schema`,
+otherwise `0.1.0` [ASSUMED]. `app` is `>=0.4.0 <0.5.0` and `api` is 1. A language-pack manifest omits `$schema`,
 `app`, `api` and `permissions`.
 
 ## 17. The catalogue and installing by address (目录与安装)

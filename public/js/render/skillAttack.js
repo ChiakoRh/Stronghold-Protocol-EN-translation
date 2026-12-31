@@ -23,7 +23,7 @@ const NORMAL_ATTACK_SKILLS = {
   char_1014_nearl2: { 1: 'skchr_nearl2_2' },
 };
 
-// (fork, §37.107) Skills whose switched mode attacks with a skill clip of its own, which is that mode's attack and no
+// (fork, §37.465) Skills whose switched mode attacks with a skill clip of its own, which is that mode's attack and no
 // cast (`modeAttack`: SpineActor plays nothing at the skill's start). 野鬃 S2: wildmn_s_2 is switch_mode → S2 [src:
 // official fx index units.char_496_wildmn skills.skchr_wildmn_2 uses]; charpack/char_496_wildmn.ab Modes/S2/Body/Attack
 // `_animKey` Skill_2, `_downAnimKey` Skill_2_Down, and S2 has no AnimatorHooker (only S1's Idle → Skill_1_Idle) [src:

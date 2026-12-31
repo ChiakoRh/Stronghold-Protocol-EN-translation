@@ -68,9 +68,9 @@ test('KO: a 60 s revive with the true-damage pulse, then 毁灭姿态 with its i
   assert.ok(spears.every((t) => t.ground === false), 'at the unit on high ground');
 });
 
-// DESIGN §37.112: throwspear[Rage] is a RangedAttack on his Skill clip (fx/index.json; 3.433 s, data/assets.json), so it
+// DESIGN §37.470: throwspear[Rage] is a RangedAttack on his Skill clip (fx/index.json; 3.433 s, data/assets.json), so it
 // takes the attack's turn like §35.52's enemies: no strike while the clip plays, its cooldown counted from the clip's end
-test('毁灭姿态: the spear throw takes the attack\'s turn with his Skill clip (DESIGN §37.112)', () => {
+test('毁灭姿态: the spear throw takes the attack\'s turn with his Skill clip (DESIGN §37.470)', () => {
   const { h, p } = field();
   const spear = p.mem.ab.list.find((a) => a && a.id === 'spear');
   assert.equal(spear.atk, true, 'an attack-class skill');

@@ -89,6 +89,7 @@
 // of kill rate and rehearsal adds ≈ 5 more; see docs/META.md §1.5. Old vs new decisions on the same seeds:
 // tools/botbench.mjs.
 
+import { botBondUnavailable } from './botBondGroups.js';
 import { advisorPlan, planOf, planMain, planSells, planItemWanted, planEquips, planContains, planUnitWeight, planPlacementWeight,
   planBuyTarget } from './aiPlan.js';
 import { planProtected } from './aiEconomy.js';
@@ -101,14 +102,15 @@ import { deriveSeed } from '../sim/rng.js';
 import { freeSlot, countFree, legalTiles, canPlace, positionClass, placeClass, basePositionClass, parseKey, tileKey, FIELD, pieceDir, boardTileOf, BOSS_MIRROR_COL } from './board.js';
 import { rotateOffset, normDir, mirrorDir, oppositeDir } from '../sim/dir.js';
 import { itemKey } from './gamedata.js';
+import { commandSkill, commandView, keepsFunds } from './bandCommands.js';
 import { computeBonds, pieceBonds } from './bondsMeta.js';
 import { isFlyKey, bountySpawns } from './waves.js';
 import { previewPlayer } from './preview.js';
-import { bossPoolHp, bossPoolSeats, SharedBossPool } from './finalAssault.js';
+import { bossPoolHp, bossPoolSeats, SharedBossPool, bossLayerGainsEnabled } from './finalAssault.js';
 import { GEO, REHEARSAL_MAX_CANDIDATES } from '../../shared/constants.js';
 import { mitigate } from '../sim/attack.js';
 import { HOVER_KEYS } from '../sim/content/enemies.js';
-import { SELF_BOUND, PLUS_STRIKE } from '../sim/content/bosses.js';
+import { SELF_BOUND, PLUS_STRIKE, REGULATION_SELF_BOUND } from '../sim/content/bosses.js';
 import { bodyKeys, normHitArea } from '../sim/body.js';
 import { attackRangeGrid, loadoutRecord, resolveRecordLoadout } from '../../shared/loadoutRecord.js';
 import { simMeter } from './simMeter.js';
@@ -350,7 +352,7 @@ function bondReach(m, ps, bond, owned = null) {
 function pagerPick(m, ps, ids, inactive) {
   if (!m.isSolo || m.difficulty !== 'ABYSS' || !ps || !ps.isBot || ps.autoplay) return null;
   const gd = ps.gd || m.gd;
-  if (gd.modeInactiveBonds.has(PAGER_BOND)) return null;
+  if (botBondUnavailable(m, PAGER_BOND)) return null;
   const id = ids.find((b) => (gd.band(b)?.effectRef ?? b) === PAGER_BAND && !inactive(b));
   return id && bondReach(m, ps, PAGER_BOND) >= topThreshold(gd, PAGER_BOND) ? id : null;
 }
@@ -368,7 +370,7 @@ function pagerSeat(m, ps) {
 function pagerEligible(m, ps) {
   if (!ps || !m.isSolo || m.difficulty !== 'ABYSS' || !ps.isBot || ps.autoplay || !(m.round >= 1)) return false;
   const gd = ps.gd || m.gd;
-  return (gd.band(ps.bandId)?.effectRef ?? ps.bandId) === PAGER_BAND && !gd.modeInactiveBonds.has(PAGER_BOND);
+  return (gd.band(ps.bandId)?.effectRef ?? ps.bandId) === PAGER_BAND && !botBondUnavailable(m, PAGER_BOND);
 }
 /** §37.71: pagerSeat without a plan's main, its first look not cached (botIntent). */
 function pagerSeatPeek(m, ps) {
@@ -388,7 +390,7 @@ export function botBandWeights(m, ps) {
   const burdensMates = (id) => /队友遭遇/.test(String(gd.band(id)?.desc || ''));
   const mates = ps && typeof m.alivePlayers === 'function' ? m.alivePlayers().filter((p) => p !== ps) : [];
   const reserved = new Set(mates.flatMap((p) => gd.bandBondIds(p.bandId)));
-  const inactive = (id) => gd.bandBondIds(id).some((b) => gd.modeInactiveBonds.has(b));
+  const inactive = (id) => gd.bandBondIds(id).some((b) => botBondUnavailable(m, b));
   // §37.69: 杰西卡 for 谢拉格 (solo 终极), with the draw the weighted pick takes
   const pager = pagerPick(m, ps, ids, inactive);
   if (pager) return { forced: pager, pairs: [] };
@@ -526,8 +528,11 @@ function tacticScore(m, ps, card) {
     const count = Number.isFinite(bb.count) ? bb.count : 1;
     switch (b.key) {
       case 'global_special_choice_bond_addlayer': {
+        const ids = String(bs.bond_list || '').split(',').map((x) => x.trim()).filter(Boolean);
+        // an empty list is worth the flat 4 in every version. 规程 gives nothing when every named bond is noStack.
+        if (m.gd.regulationLayers && ids.length && ids.every((id) => !layerCredit(m.gd, id))) { s = 0; break; }
         let r = 0;
-        for (const id of String(bs.bond_list || '').split(',').map((x) => x.trim()).filter(Boolean)) r = Math.max(r, rel(id));
+        for (const id of ids) if (layerCredit(m.gd, id)) r = Math.max(r, rel(id));
         s = 4 + r * count * 1.2;
         break;
       }
@@ -622,7 +627,7 @@ function teammateBonds(m, ps) {
   for (const p of m.alivePlayers()) {
     if (p === ps) continue;
     for (const id of [...gd.bandBondIds(p.bandId), mainCoreBond(m, p)]) {
-      if (id && !own.has(id) && !gd.modeInactiveBonds.has(id)) out.add(id);
+      if (id && !own.has(id) && !botBondUnavailable(m, id)) out.add(id);
     }
   }
   return out;
@@ -636,7 +641,7 @@ function teammateBonds(m, ps) {
  */
 function bandMain(m, ps) {
   const gd = ps.gd || m.gd;
-  return gd.bandBondIds(ps.bandId).find((id) => gd.bond(id)?.isCore && !gd.modeInactiveBonds.has(id))
+  return gd.bandBondIds(ps.bandId).find((id) => gd.bond(id)?.isCore && !botBondUnavailable(m, id))
     // §37.69: 谢拉格 for the solo 杰西卡 seat, built from 0 members like a 职业队 bond
     ?? (pagerSeat(m, ps) ? PAGER_BOND : null);
 }
@@ -702,7 +707,7 @@ function focusBond(m, ps, owned, mates, pool) {
   let bestS = 0;
   for (const id of m.gd.bondIds) {
     const b = m.gd.bond(id);
-    if (!b || !b.isCore || m.gd.modeInactiveBonds.has(id)) continue;
+    if (!b || !b.isCore || botBondUnavailable(m, id)) continue;
     const k = owned.counts.get(id) || 0;
     if (!k) continue;
     const s = k * 10 + (pool ? Math.min(4, pool.reach.get(id) || 0) : 0) + Math.min(6, (ps.layers[id] || 0) / 10)
@@ -719,7 +724,7 @@ function secondBond(m, owned, focus) {
   let second = null;
   let bestK = 0;
   for (const id of m.gd.bondIds) {
-    if (id === focus || m.gd.modeInactiveBonds.has(id)) continue;
+    if (id === focus || botBondUnavailable(m, id)) continue;
     const b = m.gd.bond(id);
     if (!b || b.thresholdTemplate === 'count_threshold_downward' || !Array.isArray(b.thresholds) || !b.thresholds.length) continue;
     const k = owned.counts.get(id) || 0;
@@ -750,7 +755,7 @@ export function botIntent(m, ps, kind) {
   const gd = ps.gd || m.gd;
   const owned = ownedBonds(m, ps);
   const pager = pagerSeatPeek(m, ps);
-  const main = gd.bandBondIds(ps.bandId).find((id) => gd.bond(id)?.isCore && !gd.modeInactiveBonds.has(id)) ?? (pager ? PAGER_BOND : null);
+  const main = gd.bandBondIds(ps.bandId).find((id) => gd.bond(id)?.isCore && !botBondUnavailable(m, id)) ?? (pager ? PAGER_BOND : null);
   const focus = main ?? focusBond(m, ps, owned, teammateBonds(m, ps), null);
   return { focus, second: secondBond(m, owned, focus), levelTarget: Math.min(LEVEL_TARGET[Math.min(LEVEL_TARGET.length - 1, m.round)], BOT_MAX_LEVEL),
     route: pager ? 'pager' : null };
@@ -790,6 +795,36 @@ let TRADE_FROM = 4;
 const bondList = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
 
 /**
+ * A bond can receive layers. 规程 (`regulationLayers`) gives `noStack` bonds none, from every source; the 盟约
+ * periods keep their hidden layers. The same gate as player and battle `addLayers` (§37.355).
+ */
+function layerCredit(gd, bondId) {
+  return !(gd?.regulationLayers && gd.bond(bondId)?.noStack);
+}
+
+/**
+ * 规程 has at least one active bond and none of them can take a layer. A most-layer or same-row pick then lands
+ * on nothing. No active bond keeps the old positive estimate: both families used it when the board had not
+ * activated anything yet.
+ */
+function onlyHiddenActive(gd, bonds) {
+  if (!gd?.regulationLayers) return false;
+  let active = false;
+  for (const [id, x] of Object.entries(bonds || {})) {
+    if (!x?.active) continue;
+    active = true;
+    if (layerCredit(gd, id)) return false;
+  }
+  return active;
+}
+
+/** Focus-equivalent weight of one layer on `bondId`. 0 when inactive, and in 规程 when the bond is noStack. */
+export function bondLayerWeight(gd, bonds, bondId, focus) {
+  if (!bonds[bondId]?.active || !layerCredit(gd, bondId)) return 0;
+  return bondId === focus ? 1 : gd.bond(bondId)?.isCore ? 0.5 : 0.3;
+}
+
+/**
  * §37.35 [ASSUMED]: the layers one acquisition of `c` adds, per bond — every SERVER_GAIN layer trait: SERVER_ADD_BOND_CHESS_ALL
  * (野鬃 / 角峰 / 艾丝黛尔 / 深靛 +2, 雪猎 / 灵知 +5, 忍冬 +6, 星熊 / 锏 +8 on each of its bonds), 惊蛰's SERVER_ADD_BOND_METHOD
  * shoplv (the shop level), 烛煌's SERVER_ADD_BOND, 录武官's SERVER_ADD_MULTIPLE_BOND and 灰毫's
@@ -798,7 +833,7 @@ const bondList = (s) => String(s || '').split(',').map((x) => x.trim()).filter(B
 export function acquireLayers(m, ps, c) {
   const gd = ps.gd || m.gd;
   const out = new Map();
-  const add = (b, n) => { if (b && n > 0) out.set(b, (out.get(b) || 0) + n); };
+  const add = (b, n) => { if (b && n > 0 && layerCredit(gd, b)) out.set(b, (out.get(b) || 0) + n); };
   for (const gid of c.garrisonIds || []) {
     const g = gd.garrison(gid);
     if (!g || g.eventType !== 'SERVER_GAIN') continue;
@@ -810,7 +845,7 @@ export function acquireLayers(m, ps, c) {
       const counts = bondList(bs.count).map(Number);
       bondList(bs.bond).forEach((b, i) => add(b, counts[i] || 0));
     } else if (g.effectKey === 'SERVER_ADD_BOND_ACTIVATED_MOST_LAYER') {
-      const most = Object.entries(ps.bonds).filter(([, x]) => x && x.active).map(([id]) => id).sort((a, b) => (ps.layers[b] || 0) - (ps.layers[a] || 0))[0];
+      const most = Object.entries(ps.bonds).filter(([id, x]) => x && x.active && layerCredit(gd, id)).map(([id]) => id).sort((a, b) => (ps.layers[b] || 0) - (ps.layers[a] || 0))[0];
       add(most, Number(bb.count) || 0);
     }
   }
@@ -826,7 +861,7 @@ export function gainCountLayers(m, ps) {
     for (const gid of chessRec(m, p.id, ps)?.garrisonIds || []) {
       const g = gd.garrison(gid);
       if (g?.eventType !== 'SERVER_PREP_FIN' || g.effectKey !== 'SERVER_ADD_BOND_METHOD' || g.bbStr?.add_method !== 'round_gain_char') continue;
-      for (const b of bondList(g.bbStr.bond)) if (ps.bonds[b]?.active) n += Number(g.bb?.multi) || 1;
+      for (const b of bondList(g.bbStr.bond)) if (ps.bonds[b]?.active && layerCredit(gd, b)) n += Number(g.bb?.multi) || 1;
     }
   }
   return n;
@@ -846,7 +881,7 @@ export function refreshLayers(m, ps) {
     for (const gid of chessRec(m, p.id, ps)?.garrisonIds || []) {
       const g = gd.garrison(gid);
       if (!g) continue;
-      const k = bondList(g.bbStr?.bond).filter((b) => ps.bonds[b]?.active).length;
+      const k = bondList(g.bbStr?.bond).filter((b) => ps.bonds[b]?.active && layerCredit(gd, b)).length;
       if (!k) continue;
       if (onBoard && g.eventType === 'SERVER_PREP_FIN' && g.effectKey === 'SERVER_ADD_REFRESH_CNT_MULTIPLIER_BOND_LAYER') {
         const mul = Number(g.bb?.multiplier) || 0;
@@ -874,7 +909,7 @@ function layerRefresh(m, ps) {
 }
 
 function tradeOnce(m, ps, ctxOf) {
-  if (m.round < TRADE_FROM || m.gd.leftoverKeptBands.includes(ps.bandId) || freeSlot(ps.hand) < 0) return false;
+  if (m.round < TRADE_FROM || keepsFunds(ps) || freeSlot(ps.hand) < 0) return false;
   const gd = ps.gd || m.gd;
   const engine = gainCountLayers(m, ps);
   // the buy loop's context is built only when the shop shows an affordable layer unit (it runs every loop step)
@@ -989,7 +1024,7 @@ function bondValue(m, c, owned, focus, second = null) {
   const committed = focus && (owned.counts.get(focus) || 0) >= 3;
   for (const b of (c && c.bonds) || []) {
     const bond = m.gd.bond(b);
-    if (!bond || m.gd.modeInactiveBonds.has(b)) continue;
+    if (!bond || botBondUnavailable(m, b)) continue;
     const n = owned.counts.get(b) || 0;
     const th = Array.isArray(bond.thresholds) && bond.thresholds.length ? bond.thresholds : [bond.activeCount || 2];
     const w = bond.isCore ? 1.4 : 1;
@@ -1048,7 +1083,7 @@ function traitsOf(m, c) {
  */
 let ENGINE_BONUS = 10;
 export function engineFor(m, c, bond) {
-  if (!c || !bond) return false;
+  if (!c || !bond || !layerCredit(m.gd, bond)) return false;
   const cache = m._botEngines || (m._botEngines = new Map());
   const key = `${c.chessId}|${bond}`;
   if (cache.has(key)) return cache.get(key);
@@ -1150,7 +1185,7 @@ function chooseLineup(m, ps, ctx) {
   let best = climbLineup(m, ps, ctx, seed.slice(0, cap), seed.slice(cap));
   for (const id of gd.bondIds) {
     const bond = gd.bond(id);
-    if (!bond || !bond.isCore || gd.modeInactiveBonds.has(id) || !Array.isArray(bond.thresholds)) continue;
+    if (!bond || !bond.isCore || botBondUnavailable(m, id) || !Array.isArray(bond.thresholds)) continue;
     const members = [];
     const bases = new Set();
     for (const p of seed) {
@@ -1294,7 +1329,10 @@ const LEADER_HP = 40000;
  * reached the leader. FA_BODY_PLANS more candidates are planned on the body model (`fieldModel(m, ps, true)`): every
  * damage dealer whose range touches the body adds FA_BODY_WEIGHT × its DPS, without saturation (the pool is millions).
  * They go in after the default plan and the default candidates stay: the rehearsal keeps whichever deals more (solo 终极
- * 1–320 with the damage-first boss score: 52.0 → 55.9 %, every leader ≥ 0).
+ * 1–320 with the damage-first boss score: 52.0 → 55.9 %, every leader ≥ 0). 规程's 假想敌：械 / 茧 (both forms, the same
+ * 5 × 3 body; and 后兽, in no 规程 wave yet) count too since they hold 自缚 (content/bosses.js REGULATION_SELF_BOUND,
+ * §37.436, §37.442): 第三期下半 solo 规程等级20 1–480, the 103 games with a 械 / 茧 leader +6.0 ± 1.9 pool completion
+ * (wins 121 → 126), co-op 终极 1–96 +1.0 ± 0.5 (42 → 43); every game without a 械 / 茧 leader (visible or hidden) unchanged.
  */
 const FA_BODY_PLANS = 1;
 const FA_BODY_WEIGHT = 0.005;
@@ -1411,7 +1449,7 @@ export function fieldModel(m, ps = null, body = false) {
       const air = HOVER.has(s.enemyKey);
       const key = `${s.routeIndex}|${isLeader ? 'boss' : ''}|${air ? 'air' : ''}`;
       const a = per.get(key) || { ri: s.routeIndex, boss: isLeader, air, n: 0, hp: 0, spd: 0,
-        selfBound: isLeader && SELF_BOUND.includes(s.enemyKey), area: isLeader && e ? normHitArea(e.hitArea) : null,
+        selfBound: isLeader && (SELF_BOUND.includes(s.enemyKey) || Object.hasOwn(REGULATION_SELF_BOUND, s.enemyKey)), area: isLeader && e ? normHitArea(e.hitArea) : null,
         strike: isLeader && PLUS_STRIKE.includes(s.enemyKey) ? Number(e?.stats?.rangeRadius) || 0 : 0 };
       a.n += isLeader ? LEADER_WEIGHT : n; a.hp += hp * n; a.spd += spd * n;
       per.set(key, a);
@@ -1969,7 +2007,7 @@ function bossCandidateOpts(m, ps, byUid, plan) {
     sharedBoss: new SharedBossPool(hp),
     // the spec the host's browser rebuilds the pool from (buildBattleSpec reads `boss`, not the live pool object)
     boss: { poolHp: hp, poolMax: hp },
-    flags: { layerGainsEnabled: false, ...m.gd.dp, enemyScale: m.gd.enemyScale(m.round) },
+    flags: { layerGainsEnabled: bossLayerGainsEnabled(m.gd), ...m.gd.dp, enemyScale: m.gd.enemyScale(m.round) },
     fieldId: `rb:${ps.playerId}`,
     enemyOverrides: wave.overrides,
     waveId: wave.templateId,
@@ -2334,7 +2372,13 @@ export function sellJunk(m, ps, policy = null) {
   for (const { p } of junk.slice(0, 4)) if (m.round >= 5 && ps.find(p.uid)) tryDo(() => ps.sell(p.uid));
 }
 
-/** Take the queued pick-one offers (merge rewards, special refreshes — free; they last until picked, the bot takes them at once). */
+/**
+ * Take the queued pick-one offers (merge rewards, special refreshes, item offers — free). One left unpicked lapses at
+ * the end of the prep it could be taken in (DESIGN §37.339), so the prep skeleton (botPrep.js createPrepSteps) calls
+ * this at the prep start, after each buy loop, right after equipItems and once more before Ready: nothing the seat
+ * queues in its own prep lapses. An offer queued after its Ready, at the prep end or in SETTLE waits for the first take
+ * of its next prep.
+ */
 function takeOffers(m, ps, policy = null) {
   const gd = ps?.gd || m.gd;
   for (let guard = 0; guard < 4 && ps.offers.length; guard++) {
@@ -2353,8 +2397,11 @@ function takeOffers(m, ps, policy = null) {
       if (sc > bestS) { bestS = sc; best = i; }
     });
     if (best < 0) break;
-    if (freeSlot(ps.hand) < 0) sellWeakestHand(m, ps, { keepPairs: false });
     const picked = offer.slots[best];
+    if (ps.handSlot(picked.kind) < 0) {
+      if (ps.equipHand && picked.kind === 'item') equipItems(m, ps);
+      else sellWeakestHand(m, ps, { keepPairs: false });
+    }
     const before = picked.kind === 'chess' && sellOnArrival(m, ps, ctx, picked.id) ? new Set(ps.allChess().map((p) => p.uid)) : null;
     if (!tryDo(() => ps.pickReward(best))) {
       // could not take it (sold out / no room): drop the offer
@@ -2410,7 +2457,7 @@ function pagerUse(m, ps) {
   for (let guard = 0; guard < 4; guard++) {
     const h = pagerPlan(m, ps);
     if (!h) return;
-    const item = [...ps.hand, ...ps.temp].find((q) => q && q.kind === 'item' && itemEffect(gd.item(q.id)) === PAGER_ITEM);
+    const item = ps.itemCards().find((q) => q && q.kind === 'item' && effectKey(gd.item(q.id)) === PAGER_ITEM);
     const carrier = item && pagerCarrier(m, ps, h);
     if (!carrier || !tryDo(() => ps.equip(item.uid, carrier.uid))) return;
     takeOffers(m, ps);
@@ -2432,6 +2479,8 @@ export function* botPrepBeginSteps(m, ps, options = {}) {
 
 /** (fork) What the legacy prep does before its prep actions; tactic profiles (botTactics.js) run it too. */
 export function legacyPrepPreamble(m, ps) {
+  ps.autoPickCommands();
+  botUseCommand(m, ps, false);
   selfPlan(m, ps);
   pagerUse(m, ps);
 }
@@ -2452,7 +2501,7 @@ export function* botPrepEndSteps(m, ps, job = null) {
  * merge), else the weakest bench single is sold. A human's seat under AI 托管 never loses an item this way.
  */
 export function freeHandSlot(m, ps) {
-  if (ps.isBot && !ps.autoplay) {
+  if (!ps.equipHand && ps.isBot && !ps.autoplay) {
     const art = ps.hand.find((p) => p && p.kind === 'item' && isBountyArt(m.gd, p.id));
     if (art && tryDo(() => ps.destroy(art.uid))) return true;
   }
@@ -2501,7 +2550,7 @@ function buyOffer(m, ps, index) {
 
 /** §35.14 [ASSUMED]: room for an item only the plan asks for (items.buy): an immediate carrier or 2 free hand slots. */
 function planItemRoom(m, ps, slot) {
-  const free = countFree(ps.hand);
+  const free = countFree(ps.equipHand ? ps.temp.slice(0, GEO.TEMP_SIZE) : ps.hand);
   if (!free) return false;
   const immediate = (ps.gd || m.gd).item(slot.id)?.itemType === 'EQUIP' && !!itemTarget(m, ps, slot);
   return immediate || free >= 2;
@@ -2580,8 +2629,8 @@ export function levelUp(m, ps, { spare = false, policy = null } = {}) {
  * leftover is lost at the prep end, so spending it all is free value).
  */
 function fundsReserve(m, ps) {
-  if (!m.gd.leftoverKeptBands.includes(ps.bandId)) return 0;
-  const band = m.gd.band(ps.bandId);
+  if (!keepsFunds(ps)) return 0;
+  const band = commandSkill(ps) || m.gd.band(ps.bandId);
   const buff = band && Array.isArray(band.buffs) ? band.buffs.find((b) => b && b.key === 'coin_carry_over') : null;
   const policy = planOf(m, ps).economy;
   if (policy?.reserve != null) return policy.reserve;
@@ -2597,7 +2646,7 @@ function fundsReserve(m, ps) {
  * At most 4 refreshes. Measured: funds lost per prep 0.78 → 0.25 (终极 solo, seeds 1–100, with the other §35.63 rules).
  */
 export function spendDown(m, ps) {
-  if (m.gd.leftoverKeptBands.includes(ps.bandId)) return;
+  if (keepsFunds(ps)) return;
   const gd = ps.gd || m.gd;
   for (let guard = 0; guard < 4; guard++) {
     // §37.69: the 杰西卡 seat buys a missing member these refreshes show; one it cannot pay stays (maybeFreeze)
@@ -2839,7 +2888,7 @@ export function* buyLoopSteps(m, ps, { fillOnly = false, maxRefreshes = 0, polic
           && policy.searchTargets(m, ps).some(t => ps.funds >= refreshCost
             + ps.priceOf({ kind: 'chess', id: t.base, basePrice: gd.chessPrice(t.base) }))))) return;
         if (!canUseItem(m, ps, { id: s.id })) return;
-        if (freeSlot(ps.hand) < 0) return;
+        if (ps.handSlot('item') < 0) return;
         if (ps.funds - price < reserve && !ps.completesItemMerge(s.id)) return;
         const carriers = [...ps.board.values()].filter((p) => p.kind === 'chess' && slotFree(m, ps, p, gd.item(s.id))).length;
         if (!carriers && !requested) return;
@@ -2866,7 +2915,7 @@ export function* buyLoopSteps(m, ps, { fillOnly = false, maxRefreshes = 0, polic
       if (!buyOffer(m, ps, best)) return;
       // §37.41: a doll is destroyed at once (equipping consumes it), so it never holds a hand slot through the prep
       if (bought?.kind === 'item' && dollItem(m, ps, bought.id)) {
-        const piece = [...ps.hand, ...ps.temp].find((p) => p && p.kind === 'item' && p.id === bought.id);
+        const piece = ps.itemCards().find((p) => p && p.kind === 'item' && p.id === bought.id);
         const target = piece && itemTarget(m, ps, piece, context(m, ps));
         if (target) tryDo(() => ps.equip(piece.uid, target.uid));
       }
@@ -2913,7 +2962,7 @@ export function* buyLoopSteps(m, ps, { fillOnly = false, maxRefreshes = 0, polic
  * resort, for plan seats alone.
  */
 function planItemRoomFor(m, ps) {
-  if (!ps.isBot || ps.autoplay) return false;
+  if (!ps.isBot || ps.autoplay || ps.equipHand) return false;
   const gd = ps.gd || m.gd;
   const kept = planOf(m, ps).items?.keep;
   const junk = ps.hand.filter((q) => q && q.kind === 'item' && !isMutationCell(gd, q.id) && !planContains(m, kept, q.id)
@@ -3304,15 +3353,20 @@ const rowChess = (view, key) => { const r = parseKey(key)[0]; let n = 0; for (co
  * facing `dir`) adds — the value of a 白面鸮 / 塞雷娅 copy. Numbers the text leaves open are estimates: 3 operators
  * gained and 3 refreshes a round, 15 funds spent.
  */
-function prepTraitValue(m, ps, view, W, self, key, dir, g, copied = false) {
+export function prepTraitValue(m, ps, view, W, self, key, dir, g, copied = false) {
+  const gd = ps.gd || m.gd;
   const bb = g.bb || {}, bs = g.bbStr || {};
-  const sum = (bonds, n) => bonds.reduce((s, b) => s + n * W(b), 0);
+  const credit = (b) => layerCredit(gd, b);
+  const sum = (bonds, n) => bonds.reduce((s, b) => s + (credit(b) ? n * W(b) : 0), 0);
   const own = chessRec(m, self.id, ps)?.bonds || [];
   const hand = ps.hand.filter((p) => p && p.kind === 'chess').length;
   switch (g.effectKey) {
     case 'SERVER_ADD_BOND_CHESS_ALL': return sum(own, numOr(bb.count));
     case 'SERVER_ADD_BOND': return sum(bondList(bs.bond), numOr(bb.count));
-    case 'SERVER_ADD_MULTIPLE_BOND': { const counts = bondList(bs.count).map(Number); return bondList(bs.bond).reduce((s, b, i) => s + (counts[i] ?? counts[counts.length - 1] ?? 0) * W(b), 0); }
+    case 'SERVER_ADD_MULTIPLE_BOND': {
+      const counts = bondList(bs.count).map(Number);
+      return bondList(bs.bond).reduce((s, b, i) => s + (credit(b) ? (counts[i] ?? counts[counts.length - 1] ?? 0) * W(b) : 0), 0);
+    }
     case 'SERVER_ADD_BOND_METHOD': {
       const per = { shoplv: ps.shop.level, round_gain_char: 3, hand_count: hand, same_row: rowChess(view, key), same_bond_diff_lv: 3 }[bs.add_method] ?? 0;
       return sum(bondList(bs.bond), per * numOr(bb.multi, 1));
@@ -3321,14 +3375,27 @@ function prepTraitValue(m, ps, view, W, self, key, dir, g, copied = false) {
       const other = chessAhead(view, key, dir, bs.dir === 'behind' ? -1 : 1);
       return sum(own, numOr(bb.count)) + (other ? sum(chessRec(m, other.id, ps)?.bonds || [], numOr(bb.count)) : 0);
     }
-    case 'SERVER_ADD_BOND_ACTIVATED_MOST_LAYER': return numOr(bb.count);
-    case 'SERVER_ADD_ACT_BOND_DIFF_LV_MOST_LAYER': return 3 * numOr(bb.multi, 1);
+    case 'SERVER_ADD_BOND_ACTIVATED_MOST_LAYER': return onlyHiddenActive(gd, ps.bonds) ? 0 : numOr(bb.count);
+    case 'SERVER_ADD_ACT_BOND_DIFF_LV_MOST_LAYER': return onlyHiddenActive(gd, ps.bonds) ? 0 : 3 * numOr(bb.multi, 1);
     case 'SERVER_ADD_REFRESH_CNT_MULTIPLIER_BOND_LAYER': return sum(bondList(bs.bond), Math.min(numOr(bb.max_layer, Infinity), 3 * numOr(bb.multiplier)));
-    case 'SERVER_ADD_BOND_IN_HAND': return hand * numOr(bb.count) * 0.5;
+    case 'SERVER_ADD_BOND_IN_HAND': {
+      const per = numOr(bb.count) * 0.5;
+      if (!gd.regulationLayers) return hand * per;
+      // the engine adds the layers to each active bond of each hand chess. A chess whose active bonds are all
+      // noStack adds nothing; one with no active bond keeps the old per-chess estimate; a mixed chess still counts.
+      let n = 0;
+      for (const p of ps.hand) {
+        if (!p || p.kind !== 'chess') continue;
+        const active = (chessRec(m, p.id, ps)?.bonds || []).filter((b) => ps.bonds[b]?.active);
+        if (active.length && active.every((b) => !credit(b))) continue;
+        n++;
+      }
+      return n * per;
+    }
     case 'SERVER_ADD_BOND_ROUND_COIN_COST': return sum(bondList(bs.bond), Math.floor(15 / Math.max(1, numOr(bb.count, 1))) * numOr(bb.layer));
     // a 白面鸮 copy of 歌蕾蒂娅 / 余 skips the row gate (garrisons/meta.js rowCondition, #473)
     case 'SERVER_POOL_CHAR': case 'SERVER_MOST_BOND': return copied || bs.conditionkey !== 'character_same_row' || rowChess(view, key) >= numOr(bb.check_count, 3) ? GIFT_VALUE : 0;
-    case 'SERVER_TRIGGER_ANOTHER': { const q = chessAhead(view, key, dir); return q ? [...acquireLayers(m, ps, chessRec(m, q.id, ps)).entries()].reduce((s, [b, n]) => s + n * W(b), 0) : 0; }
+    case 'SERVER_TRIGGER_ANOTHER': { const q = chessAhead(view, key, dir); return q ? [...acquireLayers(m, ps, chessRec(m, q.id, ps)).entries()].reduce((s, [b, n]) => s + (credit(b) ? n * W(b) : 0), 0) : 0; }
     case 'SERVER_GAIN_RANDOM_EQUIP_CHESS_IN_POOL': case 'SERVER_POOL_EQUIP': return 4;
     case 'SERVER_GAIN_FREE_REFRESH_COUNT': case 'SERVER_ONCE_GOLD_WITH_BOND_CONDITION': return 2;
     default: return 0;
@@ -3336,12 +3403,15 @@ function prepTraitValue(m, ps, view, W, self, key, dir, g, copied = false) {
 }
 
 /** §37.37 [ASSUMED] Layers a position-dependent trait of `p` (on `key`, facing `dir`) adds per round, in focus-bond equivalents. */
-function positionTraitValue(m, ps, view, W, p, key, dir, t, final) {
-  // the Final Assault gains no battle layers (finalAssault.js layerGainsEnabled false) and has no prep after it
-  if (final && (t.on === 'IN_BATTLE' || t.on === 'SERVER_PREP_START')) return 0;
+export function positionTraitValue(m, ps, view, W, p, key, dir, t, final) {
+  // SERVER_PREP_START pays at the next prep. The Final Assault prep has none after it.
+  // IN_BATTLE pays during the fight only when this version's boss fields keep layer gains.
+  if (final && t.on === 'SERVER_PREP_START') return 0;
+  if (final && t.on === 'IN_BATTLE' && !bossLayerGainsEnabled(m.gd)) return 0;
+  const gd = ps.gd || m.gd;
   const front = () => chessAhead(view, key, dir, 1);
   const bondsOf = (q) => chessRec(m, q.id, ps)?.bonds || [];
-  const sum = (bonds, n) => bonds.reduce((s, b) => s + n * W(b), 0);
+  const sum = (bonds, n) => bonds.reduce((s, b) => s + (layerCredit(gd, b) ? n * W(b) : 0), 0);
   switch (t.kind) {
     case 'pos': { const q = chessAhead(view, key, dir, t.off); return q ? sum(bondsOf(q), t.n) : 0; }
     case 'row': return sum(t.bonds, t.n * rowChess(view, key));
@@ -3351,7 +3421,7 @@ function positionTraitValue(m, ps, view, W, p, key, dir, t, final) {
       const bs = t.g.bbStr || {};
       return sum(bondList(bs.bond_id), 3 * numOr(t.g.bb?.bond_add_count, 1));
     }
-    case 'rowSkill': return Math.min(t.cap, 2 * t.n * rowChess(view, key));
+    case 'rowSkill': return onlyHiddenActive(gd, ps.bonds) ? 0 : Math.min(t.cap, 2 * t.n * rowChess(view, key));
     case 'grant': {
       const q = front();
       if (!q || (t.need && !bondsOf(q).includes(t.need))) return 0;
@@ -3365,19 +3435,20 @@ function positionTraitValue(m, ps, view, W, p, key, dir, t, final) {
       let q = null, qc = -Infinity;
       for (const [k, x] of view.at) { const [rr, cc] = parseKey(k); if (x.kind === 'chess' && rr === r && cc > qc) { q = x; qc = cc; } }
       if (!q) return 0;
-      const gd = ps.gd || m.gd;
       const stacker = (chessRec(m, q.id, ps)?.garrisonIds || []).some((gid) => /gar_event_(selfdead|onstart)$/.test(gd.garrison(gid)?.bbStr?.key || ''));
       const bb = t.g2.bb || {};
       return sum(bondList(t.g2.bbStr?.bond_id), Math.min(numOr(bb.max_add_count_per_battle, 24), numOr(bb.bond_add_count, 4) * (stacker ? 4 : 1)));
     }
-    case 'extra': { const q = front(); return q ? bondsOf(q).filter((b) => engineFor(m, chessRec(m, q.id, ps), b)).reduce((s, b) => s + 4 * t.n * W(b), 0) : 0; }
-    case 'trigger': { const q = front(); return q ? [...acquireLayers(m, ps, chessRec(m, q.id, ps)).entries()].reduce((s, [b, n]) => s + n * W(b), 0) : 0; }
+    case 'extra': {
+      const q = front();
+      return q ? bondsOf(q).filter((b) => layerCredit(gd, b) && engineFor(m, chessRec(m, q.id, ps), b)).reduce((s, b) => s + 4 * t.n * W(b), 0) : 0;
+    }
+    case 'trigger': { const q = front(); return q ? [...acquireLayers(m, ps, chessRec(m, q.id, ps)).entries()].reduce((s, [b, n]) => s + (layerCredit(gd, b) ? n * W(b) : 0), 0) : 0; }
     case 'copy': {
       // 进入休整期时 pays at the next prep: nothing after the Final Assault prep
       if (final && t.event === 'SERVER_PREP_START') return 0;
       const q = front();
       if (!q) return 0;
-      const gd = ps.gd || m.gd;
       let v = 0;
       for (const gid of chessRec(m, q.id, ps)?.garrisonIds || []) {
         const g = gd.garrison(gid);
@@ -3619,14 +3690,16 @@ export function* positionPlanSteps(m, ps, chosen, base, ctx, { devourOnly = fals
   const pgd = ps.gd || m.gd;
   const chess = chosen.filter((p) => p.kind === 'chess' && base.has(p.uid));
   const final = !m.wave && m.round === m.gd.bossRound;
-  // the lineup's bonds (as lineupScore reads them): a layer counts on an active bond, the focus most
+  // the lineup's bonds (as lineupScore reads them): a layer counts on an active bond, the focus most.
+  // 规程 gives noStack bonds no layers; 盟约 still weights their hidden layers (bondLayerWeight).
   const board = new Map(chess.map((p, i) => [`x${i}`, p]));
   const inSet = new Set(chess.map((p) => p.uid));
   const bonds = computeBonds(pgd, { board, hand: ps.hand.filter((p) => p && !inSet.has(p.uid)), layers: ps.layers, bondCountBonus: ps.bondCountBonus });
-  const W = (b) => (!bonds[b]?.active ? 0 : b === ctx.focus ? 1 : pgd.bond(b)?.isCore ? 0.5 : 0.3);
-  // the devour where it brings layers (a normal round): a boss field gains none, but its devour hands the members the base
-  // ATK and block of what they devour, which the rehearsal measures (§37.70: its devour-safe candidates dealt less leader
-  // damage) and §37.77's feeding candidates go for
+  const W = (b) => bondLayerWeight(pgd, bonds, b, ctx.focus);
+  // the devour where it brings layers (a normal round). The boss-prep candidate generator still skips that layer
+  // model when there is no wave, except feeding candidates. The rehearsal battle itself follows
+  // bossLayerGainsEnabled, so this estimate can miss 阿戈尔 layers on a 规程 Final Assault. What the devour hands
+  // the members (base ATK and block) is what the rehearsal measures (§37.70, §37.77).
   const dm = (m.wave || feed) && W('egirShip') > 0 ? devourModel(m, ps, chess, bonds) : null;
   // §37.70 a twin (devourTwinsSteps): only of a candidate that feeds a piece that stays down, and only for the devour
   if (devourOnly && (!dm || !devourMarks(planView(base, chess), dm).down.size)) return null;
@@ -4045,16 +4118,36 @@ function* placeTokensSteps(m, ps) {
   }
 }
 
-/** Free equip slots under the room's morph policy. Official numbers stay items.length versus equipPerChess. */
+/** Free equip slots under the room's morph policy and the carrier's official per-form capacity. */
 function slotFree(m, ps, p, incoming = null) {
   const gd = ps?.gd || m.gd;
   const policy = morphSlotPolicy(ruleOption(m?.rules, 'morphPairing'), (it) => !!gd.item(it?.id)?.canGiveBond);
   const items = p?.items || [];
-  return policy.accepts(items, incoming) && (!policy.occupies(incoming) || policy.slotsUsed(items) < policy.slotCap(gd.equipPerChess));
+  return policy.accepts(items, incoming) && (!policy.occupies(incoming) || policy.slotsUsed(items) < policy.slotCap(gd.equipSlots(p?.id)));
 }
 
 /** What an item does: the key of its first buff (data/items.json `buffs`, e.g. use_equip_reward_char_chess). */
 const itemEffect = (rec) => (rec && Array.isArray(rec.buffs) && rec.buffs[0] && typeof rec.buffs[0].key === 'string' ? rec.buffs[0].key : '');
+
+/**
+ * 规程 renamed the 盟约 consume keys (builtinMeta.js). Those new keys do not occur on older items, so the map never
+ * changes a 盟约 / 第一期 decision. [ASSUMED] 拟态物质 is bought and worn like the 盟约 one whenever a normal pair of
+ * tier ≥ 4 is owned — its effect grants that operator even when the pool is empty, otherwise a random same-tier
+ * operator. 简易通讯机, 寻呼模块 and 人事部记录 read the carrier's first bond, so that bond is what the carrier score
+ * counts. 卫戍推荐信 stays equipped and waits for a free slot instead of replacing a worn item.
+ */
+const EFFECT_ALIAS = Object.freeze({
+  use_equip_spe_goods_first_bond: 'use_equip_reward_special_goods_char_chess',
+  use_equip_reward_same_tier: 'use_equip_reward_char_chess',
+  use_equip_next_gold: 'use_equip_gain_coin_when_next_round_start',
+  equip_tier_recr_gift: 'use_equip_recruit_new_char_and_give_char_to_player_most_bond',
+  use_equip_bond_layer: 'use_equip_reward_char_chess_bond_layer',
+  equip_destory_first_bond_char: 'use_equip_reward_char_chess_with_same_bond',
+  equip_use_main_bond: 'use_equip_reward_char_chess_with_same_bond',
+  prep_end_act_bond: 'use_equip_reward_char_chess_bond_layer',
+});
+const FIRST_BOND_KEYS = new Set(['equip_destory_first_bond_char', 'use_equip_spe_goods_first_bond', 'equip_use_main_bond']);
+const effectKey = (rec) => EFFECT_ALIAS[itemEffect(rec)] || itemEffect(rec);
 
 /** 突变细胞 (buff char_chess_transformation_equip). */
 const isMutationCell = (gd, itemId) => itemEffect(gd.item(itemId)) === 'char_chess_transformation_equip';
@@ -4065,20 +4158,22 @@ const isMutationCell = (gd, itemId) => itemEffect(gd.item(itemId)) === 'char_che
  * strongest normal deployed operator) while a deployed normal operator of tier ≥ ELITE_ITEM_TIER can wear it before the
  * Final Assault prep, and 拟态物质 (4 funds, the third copy of a held pair) while a normal pair of tier ≥ ELITE_ITEM_TIER
  * still has copies in the pool. The community's 「拟态物质在差一只合成时买」 (handoff/round55 community research 装6).
- * Paired 终极 results in docs/history/0.3.4.md §37.41.
+ * Paired 终极 results in docs/history/0.4.0.md §37.41.
  */
 let WANTED_ITEM = 40;
 let ELITE_ITEM_TIER = 4;
 function eliteItem(m, ps, id) {
   const gd = ps.gd || m.gd;
   const rec = gd.item(id);
-  switch (itemEffect(rec)) {
+  switch (effectKey(rec)) {
     case 'equip_round_start_upgrade_char':
       return m.round < gd.bossRound && [...ps.board.values()].some((p) => p.kind === 'chess' && !gd.isGolden(p.id)
         && gd.tierOf(p.id) >= ELITE_ITEM_TIER && slotFree(m, ps, p, rec));
     case 'use_equip_reward_char_chess':
+      // [ASSUMED] 规程 拟态物质 still pays out when the pool is empty (requirePool false).
       for (const [base, k] of copyCounts(m, ps)) {
         if (k + 1 < mergeNeed(m, base) || gd.tierOf(base) < ELITE_ITEM_TIER) continue;
+        if (itemEffect(rec) === 'use_equip_reward_same_tier') return true;
         if ((typeof ps.poolOf === 'function' ? ps.poolOf(base) : m.pool).left(base) > 0) return true;
       }
       return false;
@@ -4096,7 +4191,7 @@ function eliteItem(m, ps, id) {
 const DOLL_ROUNDS_LEFT = 5;
 function dollItem(m, ps, id) {
   if (!m.isSolo) return false;
-  const key = itemEffect((ps.gd || m.gd).item(id));
+  const key = effectKey((ps.gd || m.gd).item(id));
   if (key === 'gain_coin_when_round_start') return m.gd.bossRound - m.round >= DOLL_ROUNDS_LEFT;
   if (key === 'use_equip_gain_coin_when_next_round_start') return m.round < m.gd.bossRound;
   return false;
@@ -4108,7 +4203,7 @@ const isMorph = (gd, p) => !!p && p.kind === 'item' && !!gd.item(p.id)?.canGiveB
 /** The bond's top threshold exceeds the deploy cap (炎 9 > 8): only 调和 plus a conversion reaches it. */
 const topAboveCap = (m, ps, bond) => { const th = bond ? (ps.gd || m.gd).bond(bond)?.thresholds : null; return Array.isArray(th) && th.length > 0 && th[th.length - 1] > ps.deployCap; };
 /** A held (loose) bond item of `bond`. */
-const holdsBondItem = (m, ps, bond) => [...ps.hand, ...ps.temp].some((p) => isBondItem(ps.gd || m.gd, p) && (ps.gd || m.gd).item(p.id).giveBondId === bond);
+const holdsBondItem = (m, ps, bond) => ps.itemCards().some((p) => isBondItem(ps.gd || m.gd, p) && (ps.gd || m.gd).item(p.id).giveBondId === bond);
 
 /**
  * §37.41 [ASSUMED] 9 炎 (the maintainer: 「大炎盟约缪尔赛斯转炎可以做到8人口9大炎」, 「一般只买自己准备玩的阵容可能需要的转职装备，
@@ -4155,7 +4250,7 @@ function lendItem(m, ps, id, ctx) {
  * §37.42 [ASSUMED] (the maintainer, 2026-10-29: 「缪尔赛思除了炎盟约我基本都是到手就卖不留着，这样能提高再次拿到的概率」): a
  * normal chess whose gain brings a 变形同构体 (缪尔赛思, garrison SERVER_GAIN_EQUIP) is sold as soon as it arrives — the
  * 变形同构体 stays, the copy goes back to the pool — unless the focus's top tier exceeds the deploy cap (炎: 调和 and her
- * conversion make 9, §37.41). An advisor's protected piece stays. Paired 终极 results in docs/history/0.3.4.md §37.42.
+ * conversion make 9, §37.41). An advisor's protected piece stays. Paired 终极 results in docs/history/0.4.0.md §37.42.
  */
 function bringsMorph(m, ps, id) {
   const gd = ps?.gd || m.gd;
@@ -4181,7 +4276,7 @@ function morphPlan(m, ps, morph, ctx) {
   const policy = morphSlotPolicy(ruleOption(m?.rules, 'morphPairing'), (it) => !!gd.item(it?.id)?.canGiveBond);
   const cur = chooseLineup(m, ps, ctx);
   const base = lineupScore(m, ps, cur.set, ctx);
-  const loose = [...ps.hand, ...ps.temp].filter((p) => isBondItem(gd, p));
+  const loose = ps.itemCards().filter((p) => isBondItem(gd, p));
   const morphRec = gd.item(morph.id);
   let best = null;
   for (const P of cur.set) {
@@ -4240,7 +4335,8 @@ function lastPerfect(m, ps) {
  *   博士投影 (promotes to elite; the normal one at the next round start, the golden one at once): the strongest normal
  *     deployed operator;
  *   突变细胞 (the carrier becomes a random tier + 1 operator after the battle): cellTarget;
- *   随身身份牌 / 简易通讯机 / 寻呼模块 (act on the carrier's bonds): the operator whose bonds matter most (focus first);
+ *   随身身份牌 / 简易通讯机 / 寻呼模块 (act on the carrier's bonds): the operator whose bonds matter most (focus first;
+ *     规程's first-bond items score the carrier's first bond);
  *   funds, 紧急调度券, 人事部文档 …: anyone, one with a free slot first (on a full carrier the item replaces one of its
  *     items, GitHub #263); a bond signature item (requiresBondId): a member of that bond;
  *   other equipment: the strongest deployed damage dealers with a free slot (SURVIVAL items blockers first).
@@ -4257,14 +4353,26 @@ export function itemTarget(m, ps, item, ctx = context(m, ps), usePlan = true) {
   const preferred = equip && ps.allChess().find(p => gd.baseIdOf(equip.target) === gd.baseIdOf(p.id) && slotFree(m, ps, p, rec));
   // a plan that names a 自选 carrier for 信标 (or any item the text forbids) falls through to someone else
   if (preferred && !(forbidsDiy && diyCarrier(preferred))) return preferred;
-  const key = itemEffect(rec);
+  const raw = itemEffect(rec);
+  const key = EFFECT_ALIAS[raw] || raw;
   const value = new Map();
   const val = (p) => { if (!value.has(p.uid)) value.set(p.uid, pieceValue(m, ps, p, ctx)); return value.get(p.uid); };
   const deployed = [...ps.board.values()].filter((p) => p.kind === 'chess' && !(forbidsDiy && diyCarrier(p)));
   const owned = forbidsDiy ? ps.allChess().filter((p) => !diyCarrier(p)) : ps.allChess();
   const normal = (p) => !gd.isGolden(p.id);
   const byVal = (list, dir = -1) => list.slice().sort((a, b) => dir * (val(a) - val(b)) || a.uid - b.uid);
-  const rel = (p) => { let r = 0; for (const b of chessRec(m, p.id, ps)?.bonds || []) r += b === ctx.focus ? 3 : b === ctx.second ? 2 : ps.bonds[b] && ps.bonds[b].active ? 1 : 0; return r; };
+  // [ASSUMED] a 规程 effect that reads bonds[0] scores that bond, not every bond the carrier has.
+  const rel = (p) => {
+    const bonds = chessRec(m, p.id, ps)?.bonds || [];
+    if (FIRST_BOND_KEYS.has(raw)) {
+      const b = bonds[0];
+      return b === ctx.focus ? 5 : b === ctx.second ? 3 : b && ps.bonds[b]?.active ? 1 : 0;
+    }
+    let r = 0;
+    for (const b of bonds) r += b === ctx.focus ? 3 : b === ctx.second ? 2 : ps.bonds[b] && ps.bonds[b].active ? 1 : 0;
+    return r;
+  };
+  const byBond = () => owned.slice().sort((a, b) => rel(b) - rel(a) || val(b) - val(a) || a.uid - b.uid);
   switch (key) {
     case 'use_equip_recruit_new_char_and_give_char_to_player_most_bond': {
       // a bench single of the highest tier (a pick of two of its tier), else the weakest deployed normal operator
@@ -4274,10 +4382,12 @@ export function itemTarget(m, ps, item, ctx = context(m, ps), usePlan = true) {
       return bench[0] || byVal(deployed.filter(normal), 1)[0] || null;
     }
     case 'use_equip_reward_char_chess': {
-      // with 2 copies owned and none left in the pool the item gives nothing (GitHub #207): such a pair is no carrier
+      // with 2 copies owned and none left in the pool the 盟约 item gives nothing (GitHub #207): such a pair is no carrier.
+      // [ASSUMED] 规程 拟态物质 still grants that operator, so the empty pool does not disqualify the pair.
       const counts = copyCounts(m, ps);
+      const sameTier = raw === 'use_equip_reward_same_tier';
       const live = (base) => { const pool = typeof ps.poolOf === 'function' ? ps.poolOf(base) : m.pool; return pool.left(base) > 0 || !pool.has(base); };
-      const dead = (p) => (counts.get(gd.baseIdOf(p.id)) || 0) >= 2 && !live(gd.baseIdOf(p.id));
+      const dead = (p) => !sameTier && (counts.get(gd.baseIdOf(p.id)) || 0) >= 2 && !live(gd.baseIdOf(p.id));
       const pair = owned.filter((p) => normal(p) && !dead(p) && (counts.get(gd.baseIdOf(p.id)) || 0) + 1 >= mergeNeed(m, gd.baseIdOf(p.id)))
         .sort((a, b) => (chessRec(m, b.id, ps)?.tier || 0) - (chessRec(m, a.id, ps)?.tier || 0) || a.uid - b.uid);
       return pair[0] || owned.filter((p) => !dead(p)).sort((a, b) => rel(b) - rel(a) || val(b) - val(a) || a.uid - b.uid)[0] || null;
@@ -4297,7 +4407,9 @@ export function itemTarget(m, ps, item, ctx = context(m, ps), usePlan = true) {
     // falls through
     case 'use_equip_reward_char_chess_bond_layer':
     case 'use_equip_reward_char_chess_with_same_bond':
-      return owned.slice().sort((a, b) => rel(b) - rel(a) || val(b) - val(a) || a.uid - b.uid)[0] || null;
+      // 卫戍推荐信 stays on the carrier: a full one would lose a worn item to it.
+      if (raw === 'prep_end_act_bond') return byBond().find((p) => slotFree(m, ps, p, rec)) || null;
+      return byBond()[0] || null;
     default:
       break;
   }
@@ -4322,7 +4434,7 @@ export function itemTarget(m, ps, item, ctx = context(m, ps), usePlan = true) {
         const add = Number(g.bb?.bond_add_count) || Number(g.bb?.bond_add_count_multi) || 1;
         const cap = Number(g.bb?.max_add_count_per_battle) || Infinity;
         const bonds = g.bbStr.bond_type === 'bond_by_id' ? bondList(g.bbStr.bond_id) : [ctx.focus];
-        for (const b of bonds) if (b && ps.bonds[b]?.active) v += add * (b === ctx.focus ? 2 : 1) * (cap <= add ? 0.5 : 1);
+        for (const b of bonds) if (b && ps.bonds[b]?.active && layerCredit(gd, b)) v += add * (b === ctx.focus ? 2 : 1) * (cap <= add ? 0.5 : 1);
       }
       return v;
     };
@@ -4389,14 +4501,14 @@ export function equipItems(m, ps) {
   const tried = new Set();
   // §37.41: a 变形同构体 goes where its granted bond gains most (morphPlan, with the bond item the plan names); without such a
   // carrier it waits for a focus whose top tier needs it (topAboveCap), else the usual target below takes it
-  for (const morph of [...ps.hand, ...ps.temp].filter((p) => isMorph(gd, p))) {
+  for (const morph of ps.itemCards().filter((p) => isMorph(gd, p))) {
     const mctx = context(m, ps);
     // §37.43 [ASSUMED]: with such a focus 缪尔赛思 takes its bond item and the 变形同构体 wherever she stands (one slot, two
     // members of the focus) — morphPlan only looks at the current lineup, which she is rarely in before her conversion
     if (mctx.focus && topAboveCap(m, ps, mctx.focus)) {
       const her = ps.allChess().find((p) => (chessRec(m, p.id, ps)?.bonds || []).some((b) => gd.bond(b)?.activeType === 'MANI')
         && !(p.items || []).some((it) => gd.item(it.id)?.canGiveBond));
-      const X = [...ps.hand, ...ps.temp].find((p) => isBondItem(gd, p) && gd.item(p.id).giveBondId === mctx.focus);
+      const X = ps.itemCards().find((p) => isBondItem(gd, p) && gd.item(p.id).giveBondId === mctx.focus);
       if (her && X && slotFree(m, ps, her, gd.item(X.id)) && tryDo(() => ps.equip(X.uid, her.uid))) {
         tried.add(morph.uid);
         tryDo(() => ps.equip(morph.uid, her.uid));
@@ -4411,7 +4523,7 @@ export function equipItems(m, ps) {
   }
   let heldNine = false;
   for (let guard = 0; guard < 12; guard++) {
-    const item = [...ps.hand, ...ps.temp].find((p) => p && p.kind === 'item' && canUseItem(m, ps, p) && !tried.has(p.uid));
+    const item = ps.itemCards().find((p) => p && p.kind === 'item' && canUseItem(m, ps, p) && !tried.has(p.uid));
     if (!item) break;
     tried.add(item.uid);
     if (planContains(m, advisorPlan(m, ps)?.items?.keep, item.id)) continue;
@@ -4450,6 +4562,18 @@ export function equipItems(m, ps) {
 const isBoosterPack = (gd, id) => gd.item(id)?.booster === true;
 
 function makeHandRoom(m, ps, piece = null) {
+  if (ps.equipHand && piece?.kind === 'item') {
+    const room = () => ps.handSlot('item') >= 0 || !ps.tempPieces().includes(piece);
+    if (room()) return true;
+    // equipping a card of the row frees its slot for the stashed one (a seat under AI 托管 too: nothing is lost)
+    equipItems(m, ps);
+    if (room()) return true;
+    if (!ps.isBot || ps.autoplay) return false;
+    const gd = ps.gd || m.gd;
+    const junk = ps.itemCards().filter((p) => p !== piece && !ps.tempPieces().includes(p) && !isMutationCell(gd, p.id))
+      .sort((a, b) => (gd.item(a.id)?.price || 0) - (gd.item(b.id)?.price || 0) || a.uid - b.uid)[0];
+    return !!junk && tryDo(() => ps.destroy(junk.uid)) && room();
+  }
   const room = () => freeSlot(ps.hand) >= 0 || (piece != null && !ps.temp.includes(piece));
   if (room()) return true;
   if (sellWeakestHand(m, ps, { handOnly: true }) && room()) return true;
@@ -4471,14 +4595,15 @@ export function resolveTemp(m, ps) {
   if (faHunts(m, ps)) faItemHunt(m, ps);
   // Track pieces, not indices: draining an extended queue refills and compacts its visible window.
   for (const p of ps.tempPieces()) {
-    if (!ps.temp.includes(p)) continue;
-    const idx = freeSlot(ps.hand); // (a recompute pulls it in; a state set up without one)
-    if (idx >= 0 && tryDo(() => ps.move(p.uid, { area: 'hand', idx }))) continue;
+    if (!(ps.equipHand ? ps.tempPieces() : ps.temp).includes(p)) continue;
+    const idx = ps.handSlot(p.kind); // (a recompute pulls it in; a state set up without one)
+    const area = ps.equipHand && p.kind === 'item' ? 'temp' : 'hand';
+    if (idx >= 0 && tryDo(() => ps.move(p.uid, { area, idx }))) continue;
     if (p.kind === 'chess') {
       // §37.71: a piece the plan protects goes to the hand before any sale: an unprotected single, else the cheapest
       // hand item (planItemRoomFor), makes room
       if (planProtected(m, ps, p) && (sellWeakestHand(m, ps, { handOnly: true }) || planItemRoomFor(m, ps))) {
-        if (!ps.temp.includes(p)) continue;
+        if (!(ps.equipHand ? ps.tempPieces() : ps.temp).includes(p)) continue;
         const j = freeSlot(ps.hand);
         if (j >= 0 && tryDo(() => ps.move(p.uid, { area: 'hand', idx: j }))) continue;
       }
@@ -4489,17 +4614,17 @@ export function resolveTemp(m, ps) {
       // make room in the hand (sell a bench operator) rather than lose it — only a hand of nothing but items still drops it
       // the boosterPack cheat's pack is never dropped either (GitHub #35)
       if ((isMutationCell(m.gd, p.id) || isBoosterPack(m.gd, p.id) || ps.autoplay) && makeHandRoom(m, ps, p)) {
-        if (!ps.temp.includes(p)) continue;
-        const j = freeSlot(ps.hand);
-        if (j >= 0 && tryDo(() => ps.move(p.uid, { area: 'hand', idx: j }))) continue;
+        if (!(ps.equipHand ? ps.tempPieces() : ps.temp).includes(p)) continue;
+        const j = ps.handSlot(p.kind);
+        if (j >= 0 && tryDo(() => ps.move(p.uid, { area, idx: j }))) continue;
       }
       tryDo(() => ps.destroy(p.uid));
     }
   }
   // anything left (e.g. sells failed): final sweep — tokens cannot be sold, they are dropped with the temp slot (and
   // come back at the next round start, PlayerState.startRound)
-  for (const p of [...ps.temp]) {
-    if (!p || !ps.temp.includes(p)) continue;
+  for (const p of ps.equipHand ? ps.tempPieces() : [...ps.temp]) {
+    if (!p || !(ps.equipHand ? ps.tempPieces() : ps.temp).includes(p)) continue;
     if (p.kind === 'chess') tryDo(() => ps.sell(p.uid));
     else if (p.kind === 'item') tryDo(() => ps.destroy(p.uid));
   }
@@ -4647,7 +4772,7 @@ function faEquipHeld(m, ps, ctx) {
   const gd = ps.gd || m.gd;
   const tried = new Set();
   for (let guard = 0; guard < 12; guard++) {
-    const item = [...ps.hand, ...ps.temp].find((p) => p && p.kind === 'item' && !tried.has(p.uid) && faItemMods(gd.item(p.id))
+    const item = ps.itemCards().find((p) => p && p.kind === 'item' && !tried.has(p.uid) && faItemMods(gd.item(p.id))
       && !planContains(m, planOf(m, ps).items?.keep, p.id));
     if (!item) return;
     tried.add(item.uid);
@@ -4672,7 +4797,7 @@ function faKeeps(m, ps, p) {
  * funds refresh the shop for damage items (faItemMods), each bought when its faItemTarget gains and equipped at once;
  * the ones held already go first. Once per prep. A strategy that keeps its leftover funds (坎诺特) keeps its interest
  * capital (fundsReserve), and a full hand neither buys nor refreshes. (A won Final Assault may open the 隐秘核心 with that
- * bench gone; its lineup seldom takes one.) Paired 终极 results in docs/history/0.3.4.md §37.67.
+ * bench gone; its lineup seldom takes one.) Paired 终极 results in docs/history/0.4.0.md §37.67.
  */
 function faItemHunt(m, ps) {
   if (ps._botFaHunt === m.round) return;
@@ -4687,7 +4812,7 @@ function faItemHunt(m, ps) {
   const reserve = fundsReserve(m, ps);
   faEquipHeld(m, ps, ctx);
   for (let guard = 0; guard < 40; guard++) {
-    if (freeSlot(ps.hand) < 0) break; // a full hand buys nothing (PlayerState.buy), so a refresh would be wasted
+    if (ps.handSlot('item') < 0) break; // no room for the equipment this pass buys
     const i = ps.shop.slots.findIndex((s) => s && !s.sold && s.kind === 'item'
       && ps.priceOf(s) <= ps.funds - reserve && !!faItemTarget(m, ps, gd.item(s.id), ctx, T));
     if (i >= 0) {
@@ -4729,7 +4854,9 @@ export function withLegacyTunables(t, fn) {
 // Explicit operation references keep the default policy and RNG consumption unchanged. (fork) Exported for the
 // tactics chains (botTactics.js): a decision point no tactic takes runs these.
 export const LEGACY_PREP_ACTIONS = Object.freeze({
-  takeOffers, sellJunk, buyLoopSteps, levelUp, planSpendSteps, spendDown, maybeFreeze, arrangeSteps, equipItems,
+  takeOffers, sellJunk, buyLoopSteps, levelUp, planSpendSteps, spendDown, maybeFreeze, arrangeSteps,
+  // (the skeleton takes the queued offers right after, createPrepSteps — a 规程 command's included)
+  equipItems: (m, ps) => { equipItems(m, ps); if (ps.command) botUseCommand(m, ps, true); },
   applyPlanSteps, resolveTemp, freeHandSlot, rememberOwned,
   hasHandRoom: (ps) => freeSlot(ps.hand) >= 0,
   ready: (ps) => tryDo(() => ps.setReady(true)),
@@ -4754,3 +4881,39 @@ export function createBotPrepSteps(actions = {}, policy = null) {
 }
 
 const LEGACY_PREP = createBotPrepSteps();
+
+/** Bounded command decisions: economy before shopping, battle marks after the lineup. No default-season RNG draws. */
+export function botUseCommand(m, ps, battleMarks = false) {
+  const skill = commandSkill(ps), view = commandView(ps);
+  if (!view?.usable || !view.targets.length) return false;
+  const keys = new Set(skill.buffs.map(b => b.key));
+  const mark = ['skill_mark_char_inst_tag', 'skill_mark_pos_grow_use_cnt', 'skill_add_pos_effect_enemy',
+    'skill_mark_shop_equip_tag', 'skill_layer_limit_grow_round', 'skill_garr_event_extra_exec'].some(k => keys.has(k));
+  if (mark !== battleMarks) return false;
+  // [ASSUMED] Avoid irreversible health/sale commands and paying for shop equipment the bot cannot buy this prep.
+  if (keys.has('skill_drop_hp_to_low_gain_coin') || keys.has('skill_sell_char_bond_layer')) return false;
+  if (keys.has('skill_next_equip_buy_discount') && ps.funds < view.currentCost + 1) return false;
+  let target = view.targets[0];
+  if (view.targetType === 'COMMON_CHESS') {
+    const transform = keys.has('skill_transform_char_up_tier') || keys.has('skill_remove_gain_bond_char');
+    const score = t => {
+      const p = ps.find(t.uid)?.piece;
+      return p ? ps.gd.tierOf(p.id) * 10 + (p.items?.length || 0) + ([...ps.board.values()].includes(p) ? 100 : 0) : 0;
+    };
+    target = [...view.targets].sort((a, b) => transform ? score(a) - score(b) : score(b) - score(a))[0];
+  }
+  if (keys.has('skill_add_pos_effect_enemy') && view.targetType === 'MAP_TILE') {
+    // [ASSUMED] First legal tile in the existing scan order that is off this round's enemy routes
+    // (ground and fly). Every tile on a route, or no route model: keep the first target.
+    let path = null;
+    try {
+      path = new Set();
+      for (const route of fieldModel(m, ps).routes || []) for (const k of route.tiles || []) path.add(k);
+    } catch { path = null; }
+    if (path && path.size) {
+      const off = view.targets.find((t) => Number.isInteger(t.row) && Number.isInteger(t.col) && !path.has(tileKey(t.row, t.col)));
+      if (off) target = off;
+    }
+  }
+  return !!ps.useCommand(view.effectId, target).ok;
+}

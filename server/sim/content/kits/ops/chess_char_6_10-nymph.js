@@ -10,6 +10,8 @@ import { num, tbb, live, elementDmg } from '../shared/tier6.js';
 function nymph(bb, chess, def) {
   const t0 = tbb(def, 0), t1 = tbb(def, 1), tb = def?.traitBb || {};
   const sid = def?.skill?.id ?? null;
+  // 规程 module 003 restates the DoT period; the base talent has no interval key (one second).
+  const soulIv = Math.max(0.1, num(t0['nymph_t_1[ep_damage].interval'], 1));
   const soul = (battle, unit, t, scale) => {
     const burst = t.findBuff('apoptosisBurst');
     if (!burst || !(scale > 0)) return;
@@ -17,7 +19,7 @@ function nymph(bb, chess, def) {
     const cur = t.findBuff(key);
     if (cur) { cur.data.scale = Math.max(cur.data.scale, scale); cur.timeLeft = Math.max(cur.timeLeft, burst.timeLeft); return; }
     battle.addBuff(t, {
-      key, duration: Math.max(0.1, burst.timeLeft), interval: 1, source: unit, data: { scale },
+      key, duration: Math.max(0.1, burst.timeLeft), interval: soulIv, source: unit, data: { scale },
       // 元素伤害 = the 'elemental' damage type (no DEF/RES, × elementalTakenMul)
       onTick: ({ unit: e, buff }) => { if (e.findBuff('apoptosisBurst')) battle.dealDamage(unit, e, { amount: unit.s.atk * buff.data.scale, type: 'elemental', element: 'apoptosis', canDodge: false, tags: ['talent', 'elementDmg'] }); },
     });

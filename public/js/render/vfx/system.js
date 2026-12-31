@@ -19,7 +19,7 @@
 // LATE_START s (else a one-shot is dropped); the battle's units preload their effects at the prep → battle switch.
 // (fork, 2026-12-13) No crowd budget: a crowded field (an 80-enemy relay) plays every hit up to the tier caps — the
 // budget that skipped one-shots past 60 units and 1,200 particles cost 0.1–0.2 ms a frame to lift once particles drew
-// on the GPU (docs/history/0.3.4.md §37.127).
+// on the GPU (docs/history/0.4.0.md §37.485).
 // Effects never touch the sim: they only read the views (render/vfx/wiring.js).
 
 import { FxLibrary } from './library.js';
@@ -1023,6 +1023,8 @@ export class OfficialFx {
   renderPass(pass, renderer, selectedItems = null) {
     if (!this.active || (!this.effects.length && !this.warmQueue.length)) return;
     const gl = renderer.gl;
+    // a lost context draws nothing (a phone's screen off): its objects are dropped when Pixi restores it (contextLost)
+    if (gl && typeof gl.isContextLost === 'function' && gl.isContextLost()) return;
     if (!this.glr) {
       if (!gl || renderer.context?.webGLVersion !== 2) { this.unsupported = true; return; }
       try {
@@ -1064,7 +1066,12 @@ export class OfficialFx {
   /** Per-frame counters reset (draw counts are per frame). */
   frameStats() { if (this.glr) { this.glr.stats.draws = 0; this.glr.stats.tris = 0; } }
 
-  /** The GL context was lost / restored: drop GPU objects (rebuilt lazily). */
+  /**
+   * The GL context was lost / restored: drop GPU objects (rebuilt lazily). Called by render/app.js from Pixi's
+   * contextChange runner: the programs, buffers, VAOs and textures of FxGL belong to the lost context, and drawing with
+   * them after a restore bound stale vertex arrays over whatever texture Pixi had bound — sprites of the operators'
+   * atlases smeared over the field (the owner's report of 2026-11-29, after the phone's screen went off).
+   */
   contextLost() {
     this.glr = null;
     this.lib.dropImages();

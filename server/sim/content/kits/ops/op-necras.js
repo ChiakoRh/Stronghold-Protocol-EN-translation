@@ -292,10 +292,11 @@ export default {
             const every = num(b2.interval, 0.5);
             battle.every(every, (b, sc) => {
               if (!unit.skill.active || unit.skill.activations !== seq || unit.skill.id !== S2) { sc.cancel(); return; }
-              for (const l of links) {
-                if (l.done || broken(l)) continue;
+              for (const l of links) if (!l.done && !broken(l)) {
                 b.dealDamage(unit, l.e, { amount: unit.s.atk * scale, type: 'arts', isSkill: true, ignoreSleep: true, tags: ['skill', 'necras:s2'] });
                 b.tickFx(unit, l.e, 'necras:s2');   // necras_s_2 ON_BUFF_TRIGGER: necras_skill_02_hit_01 + necras_skill_dot
+                // cosmetic fx (round 86): the sleep buff's tick hit on each linked enemy
+                b.fx('fxHit', { x: l.e.x, y: l.e.y, id: unit.id, target: l.e.id, skill: 'necras:s2' });
               }
             }, { owner: unit });
             // the links: a broken one releases its target; none left (or her 晕眩 / 冰冻 / 沉默) ends the skill

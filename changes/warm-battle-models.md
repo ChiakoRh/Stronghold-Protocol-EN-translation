@@ -2,7 +2,7 @@
 
 ### No more hitches when enemies appear mid-fight
 
-- The coming round's enemy models are now prepared during prep and at the start of the battle, a little each frame, instead of when each enemy first appears. In the busiest Grand Alliance fight this removed the short freezes (up to about a tenth of a second) when new enemies spawned [src: docs/history/0.3.4.md §37.116].
+- The coming round's enemy models are now prepared during prep and at the start of the battle, a little each frame, instead of when each enemy first appears. In the busiest Grand Alliance fight this removed the short freezes (up to about a tenth of a second) when new enemies spawned [src: docs/history/0.4.0.md §37.474].
 
 Kind: player
 
