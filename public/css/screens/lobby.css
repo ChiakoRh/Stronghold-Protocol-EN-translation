@@ -1075,7 +1075,10 @@ button.ally-card:disabled .ally-card__bar { filter: grayscale(.5) brightness(.8)
   .hub-center__title { max-width: none; font-size: calc(.46 * var(--t)); }
   /* (fork) the third entry reaches under the title: Korean's wide spacing wrapped it onto the line above the entries at 特大 */
   .lobby-hub:lang(ko) .hub-center__title { letter-spacing: .04em; }
-  .hub-right { padding-top: .1rem; }
+  /* the right-hand plates are taller than the first grid row here (five 40 px plates vs ~180 px): without a clamp
+     the last plate spilled under the public-lobby panel in the row below and the panel painted over it. Stretch to
+     the row and let the column scroll instead. */
+  .hub-right { align-self: stretch; min-height: 0; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-top: .1rem; }
   .lobby-hub .hub-plate { min-height: max(.7rem, 32px, calc(40px * var(--sp-ui, 1))); }
   .lobby-hub .hub-plate--ach { display: flex; }
   /* (here the hub's height is the limit: a top padding for the icon made the English and Korean cards so tall at 大 /

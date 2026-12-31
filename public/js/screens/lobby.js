@@ -1370,9 +1370,9 @@ export function LobbyScreen() {
         <${SweepPlate} onClick=${() => setSweep({ restore: null })} />
         <${LoadoutButton} from="lobby" size="lg" class="hub-plate hub-plate--loadout lobby-loadout" label=${official ? t('物资调配处') : t('干员调配')} />
         <${AchievementPlate} onOpen=${() => setAchOpen(true)} />
+        ${extras ? html`<${ProtocolDbPlate} compact=${true} look=${official ? 'regulation' : 'covenant'} onOpen=${() => setDbOpen(true)} />` : null}
         <${ChallengesPlate} />
         <${ChallengeEditorPlate} onOpen=${() => setCedOpen(true)} />
-        ${extras ? html`<${ProtocolDbPlate} compact=${true} look=${official ? 'regulation' : 'covenant'} onOpen=${() => setDbOpen(true)} />` : null}
       </aside>
       ${extras ? html`<${ThemeEntry} />` : null}
       <div class="hub-entries-area">

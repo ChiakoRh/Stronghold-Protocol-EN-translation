@@ -193,7 +193,8 @@ html[data-script="alphabetic"] .result__headline { font-size: min(calc(.96 * var
 .rcard__ticon { width: .5rem; height: .5rem; object-fit: contain; }
 .rcard__title .icon { width: .3rem; height: .3rem; color: var(--gold); }
 .rcard__mid { display: flex; flex-direction: column; justify-content: center; gap: .06rem; min-width: 0; }
-.rcard__lineup .uthumb { --ut: .46rem; }
+.rcard__lineup .uthumb { --ut: max(.46rem, 24px); }
+.rcard__lineup .uthumb .uthumb__tier { --tier-h: calc(var(--ut) * .52); }
 .rcard__lineup { display: flex; flex-wrap: wrap; gap: .05rem; }
 .rcard__noinfo { font-family: var(--font-display); font-size: calc(.14 * var(--t)); letter-spacing: .3em; color: var(--text-dim); padding: .14rem .2rem; border: 1px dashed var(--line-2); }
 .rcard__bonds { display: flex; gap: .05rem; flex-wrap: wrap; }
@@ -213,3 +214,24 @@ html[data-script="alphabetic"] .result__headline { font-size: min(calc(.96 * var
 
 /* official versions (DESIGN §35.23): the version's tag under the headline */
 .result__vertag { align-self: flex-start; margin-top: .06rem; }
+
+/* short landscape phones (<= 520 px tall): 1rem is clamped to 40-48 px here while 文字大小 floors --t at 64 / 76 / 88 px,
+   so the English result hero text and its longer return label outgrew the 5.6rem column: cap the text and spacing so
+   the rounds, the medal and the return button stay inside the hero column and above the footer. */
+@media (max-height: 520px) {
+  .result__hero { gap: .08rem; padding-top: .1rem; }
+  .result__summary { gap: .08rem; }
+  .result__sub { font-size: min(calc(.2 * var(--t)), 14px); }
+  .result__rounds { gap: .08rem; margin-top: .04rem; }
+  .result__rlabel { font-size: min(calc(.22 * var(--t)), 15px); }
+  .result__rnum { font-size: min(calc(1.5 * var(--t)), 62px); }
+  .result__rof { font-size: min(calc(.4 * var(--t)), 24px); }
+  .result__foot { width: 100%; }
+  .result__foot .btn { min-width: 0; max-width: 100%; padding-inline: .14rem; gap: .06rem; letter-spacing: .04em; font-size: min(calc(.28 * var(--t)), 16px); }
+  html:is([data-text="md"], [data-text="lg"], [data-text="xl"]) .result__logoimg { height: .6rem; }
+  html:is([data-text="md"], [data-text="lg"], [data-text="xl"]) .medal { width: .95rem; }
+  html:is([data-text="md"], [data-text="lg"], [data-text="xl"]) .medal img { width: .72rem; height: .72rem; }
+  html:is([data-text="md"], [data-text="lg"], [data-text="xl"]) .medal__check { top: .46rem; width: .24rem; height: .24rem; }
+  html:is([data-text="md"], [data-text="lg"], [data-text="xl"]) .medal__check .icon { width: .15rem; height: .15rem; }
+  html:is([data-text="md"], [data-text="lg"], [data-text="xl"]) .medal__label { font-size: 11px; }
+}

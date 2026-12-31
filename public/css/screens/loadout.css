@@ -1051,7 +1051,6 @@ button.ofit-art:focus-visible { outline: 2px solid var(--mint-400); outline-offs
   font-size: max(calc(.18 * var(--t)), 10px); font-weight: 700; color: #3fd6c0; border: 0; border-left: 1px solid rgba(255, 255, 255, .08); cursor: var(--sp-cursor-pointer, pointer); writing-mode: vertical-rl; }
 .lo-idx--folded .icon { width: max(.2rem, 12px); height: max(.2rem, 12px); writing-mode: horizontal-tb; }
 
-  scrollbar-width: thin; scrollbar-color: var(--line-3) transparent; }
 /* (fork) the deck scrolls on the compositor: Chrome did not promote it on its own (its translucent background), so every
    step of a drag repainted and regrouped the whole page's layers — Layerize 2.3–4.0 s over a drag in 「展开」 against
    0.4 s promoted, its slow frames 12–21 ms against 4 ms at full speed (measured 2026-11-08) */
@@ -1770,5 +1769,6 @@ button.diy-dc__box:disabled { opacity: .4; cursor: var(--sp-cursor-default, defa
 .lo--deck.lo--back .lo-tgroup, .lo--deck.lo--back .lo-bbar { animation: none; }
 .lo--deck .own, .lo--deck .diy { animation: lo-tr-fade 300ms ease-out 150ms backwards; }
 .lo--deck .own { animation: lo-tr-fade 300ms ease-out 150ms backwards; }
+@media (prefers-reduced-motion: reduce) {
   .lo--deck .lo__bg, .lo--deck .lo-top, .lo--deck .lo-top__center, .lo--deck .lo-top__right, .lo--deck .lo-note, .lo--deck .lo-tgroup, .lo--deck .lo-bbar, .lo--deck .lo-idx, .lo--deck .own, .lo--deck .diy { animation: none; }
 }
