@@ -62,6 +62,9 @@
 .brief-bond { position: relative; min-width: 1rem; width: max-content; max-width: 100%; display: flex; justify-content: center; }
 .brief-bond .bond { --disc: .66rem; max-width: 100%; }
 .brief-bond .bond__name { font-size: calc(.16 * var(--t)); max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; }
+.brief-bond__ban { position: absolute; top: -.04rem; right: .08rem; display: inline-flex; align-items: center; gap: .01rem; font-size: calc(.12 * var(--t)); font-weight: 700; padding: 0 .05rem; background: var(--red); color: #fff; line-height: 1.5; box-shadow: 0 0 0 1px #000; }
+.brief-bond__ban .icon { width: .12rem; height: .12rem; }
+.brief-bond.is-partial .bond__core { box-shadow: 0 0 0 2px rgba(255, 84, 84, .5); }
 /* the box beside a bond's tooltip (matchInfo.js BondBannedAside): its banned members with avatar, name and bonds */
 .brief-bantip { display: flex; flex-direction: column; gap: .06rem; }
 .brief-bantip__h { font-size: calc(.12 * var(--t)); font-weight: 700; letter-spacing: .06em; color: var(--red); }
@@ -171,7 +174,9 @@
 /* the bond rows and banned operators at the event's size */
 .brief .brief-bonds__row { gap: .24rem .3rem; padding: .32rem .4rem .3rem .78rem; }
 .brief .brief-bond { min-width: 1.3rem; }
-.brief .brief-bond .bond { --disc: 1.1rem; }
+.brief .brief-bond .bond { --disc: .70rem; gap: .24rem; }
+.brief .brief-bond__ban { font-size: calc(.15 * var(--t)); right: .1rem; top: -.24rem; }
+.brief .brief-bond__ban .icon { width: 1.05em; height: 1.05em; }
 .brief .brief-bond .bond__name { font-size: calc(.22 * var(--t)); color: #d6dada; }
 .brief .brief-legend { margin: -.1rem .4rem .22rem .78rem; font-size: calc(.16 * var(--t)); }
 .brief .brief-banned__grid { grid-template-columns: repeat(auto-fill, minmax(1.2rem, 1fr)); gap: .14rem; padding: .28rem .4rem .3rem .78rem; }
@@ -205,23 +210,14 @@
 
 /* Full setup reroll (ui/setupReroll.js): the footer's lower left — one button, or the vote count + its buttons during a
    vote (the explanation and who agreed are in the tooltip) */
-/* Full setup reroll: consent stays visible alongside the information being confirmed — above the absolute
-   .brief__foot (its height kept free below), never over 准备就绪. */
-.brief-reroll {
-  position: relative; z-index: 2; flex: none;
-  display: flex; align-items: center; justify-content: space-between; gap: .2rem;
-  /* the foot's height grows with 文字大小 (about .73rem + .56 × --t above its content): the bottom margin keeps 已就绪 x/N
-     clear at 中 – 特大 on phones and short windows too (§35.56: the note ran over 2/2 at 大 / 特大 in English, Japanese
-     and Korean) */
-  margin: .1rem .5rem max(1.6rem, calc(.76rem + .58 * var(--t))); padding: .14rem .2rem;
-  background: rgba(12, 15, 14, .90); background: color-mix(in srgb, var(--bg-0) 90%, transparent); border: 1px solid var(--mint-700);
-}
+.brief-reroll { margin-right: auto; display: flex; align-items: center; gap: .12rem; min-width: 0; position: relative; z-index: 2; }
+.brief-reroll__actions { display: flex; flex-wrap: wrap; gap: .08rem; }
+/* upstream 0.4.2's banner markup is not used by the fork's compact footer group (ui/setupReroll.js); kept for regulation */
 .brief-reroll__text { display: flex; flex-direction: column; gap: .05rem; min-width: 0; font-size: calc(.16 * var(--t)); }
 .brief-reroll__text strong { font-size: calc(.2 * var(--t)); color: var(--mint-400); }
 .brief-reroll__text > span { color: var(--text-lo); }
 .brief-reroll__players { display: flex; flex-wrap: wrap; gap: .08rem .2rem; color: var(--text-dim); }
 .brief-reroll__players .is-agreed { color: var(--mint-400); }
-.brief-reroll__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .1rem; flex-shrink: 0; }
 .brief-reroll__count { font-size: calc(.17 * var(--t)); font-weight: 700; color: var(--mint-400); white-space: nowrap; cursor: help; }
 /* (fork) no reroll in a public match (ui/setupReroll.js rerollOff): the reason beside the disabled button */
 .brief-reroll__off { font-size: calc(.15 * var(--t)); color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; cursor: help; }
@@ -292,9 +288,10 @@
   /* the bond rows and banned operators: smaller discs and thumbnails, more of them a row */
   .brief .brief-bonds__row { gap: .12rem .16rem; padding: .16rem .3rem .14rem .4rem; }
   .brief .brief-bond { min-width: 1rem; }
-  .brief .brief-bond .bond { --disc: .8rem; }
+  .brief .brief-bond .bond { --disc: .51rem; gap: .19rem; }
+  .brief .brief-bond__ban { top: -.19rem; }
   .brief .brief-bond .bond__name { font-size: min(calc(.22 * var(--t)), calc(11px + var(--t-step) / 2)); }
-  .brief .brief-bond__ban { font-size: min(calc(.14 * var(--t)), calc(9px + var(--t-step) / 2)); }
+  .brief .brief-bond__ban { font-size: max(8px, min(calc(.15 * var(--t)), calc(10px + var(--t-step) / 2))); }
   .brief .brief-legend { margin: -.04rem .3rem .12rem .4rem; font-size: min(calc(.16 * var(--t)), calc(10px + var(--t-step) / 2)); }
   .brief .brief-banned__grid { grid-template-columns: repeat(auto-fill, minmax(.9rem, 1fr)); gap: .1rem; padding: .14rem .3rem .16rem .4rem; }
   .brief .brief-banned__grid .uthumb { --ut: .9rem; }
@@ -426,7 +423,7 @@
   gap: .16rem 0; padding: .16rem .2rem .12rem;
 }
 .brief--reg .brief-bond { min-width: 0; width: auto; }
-.brief--reg .brief-bond .bond { --disc: .93rem; }
+.brief--reg .brief-bond .bond { --disc: .59rem; gap: .21rem; }
 .brief--reg .brief-bond .bond__name { font-size: calc(.22 * var(--t)); }
 /* 本局禁用干员 at the official proportions (recording BV1hmWL6fEmQ 0:13, 1280×720: the bond disc ≈ 70 px, portraits ≈ 87 px
    in rows of at most 7, 14 px apart): each portrait grey in a light frame, the red 禁用 corner (ui/matchInfo.js
@@ -435,7 +432,8 @@
    recording: the disc column ≈ 130 px, the rule, the portraits 25 px further) */
 .brief--reg .reg-banned__group { display: flex; align-items: flex-start; gap: 0; min-width: 0; padding: .14rem .16rem; }
 .brief--reg .reg-banned__disc { flex: none; width: 1.95rem; display: flex; justify-content: center; padding-top: .08rem; }
-.brief--reg .reg-banned__disc .bond { --disc: 1.05rem; }
+.brief--reg .reg-banned__disc .bond { --disc: .67rem; gap: .24rem; }
+.brief--reg .reg-banned__disc .bond__name { font-size: calc(.27 * 1.05rem); }
 .brief--reg .reg-banned__ops, .brief--reg .reg-banned__rest {
   --ban-ut: 1.3rem; --ban-gap: .22rem;
   display: grid; grid-template-columns: repeat(auto-fill, var(--ban-ut)); gap: .4rem var(--ban-gap);

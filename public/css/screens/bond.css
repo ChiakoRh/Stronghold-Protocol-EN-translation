@@ -341,6 +341,15 @@ button.bpop__harmony:hover { border-style: solid; color: #fff; }
   width: var(--bond-frame-size); height: var(--bond-frame-size);
   background: var(--bond-frame) center / contain no-repeat; pointer-events: none;
 }
+/* The cropped progress sprites are top-left crops of the 55-unit ring canvas (components.js bondFrame): drawing them
+   centred/contained pulls the arc off the ring and scales the shorter ones up. Keep each at its native canvas position. */
+.bond.is-sprite[data-frame="bondBoardIcon/2_1"] .bond__disc::before,
+.bond.is-sprite[data-frame="bondBoardIcon/4_2"] .bond__disc::before { background-position: left top; background-size: 49.0909% 100%; }
+.bond.is-sprite[data-frame="bondBoardIcon/3_1"] .bond__disc::before { background-position: left top; background-size: 49.0909% 72.7273%; }
+.bond.is-sprite[data-frame="bondBoardIcon/3_2"] .bond__disc::before { background-position: left top; background-size: 92.7273% 100%; }
+.bond.is-sprite[data-frame="bondBoardIcon/4_1"] .bond__disc::before { background-position: left top; background-size: 49.0909% 49.0909%; }
+/* 1_0 (disabled / no members) is the 65x64 grey ring; scale it to the 55-unit ring's diameter (its own padding shrinks it). */
+.bond.is-sprite[data-frame="bondBoardIcon/1_0"] .bond__disc::before { background-size: 114% 114%; }
 .bond.is-sprite .bond__core { position: relative; background: none; box-shadow: none; }
 .bond.is-sprite .bond__icon { filter: brightness(0) invert(.65); }
 .bond.is-sprite.is-active:not(.is-disabled) .bond__icon { filter: brightness(0) opacity(.85); }

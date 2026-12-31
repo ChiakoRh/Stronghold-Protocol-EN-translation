@@ -54,7 +54,12 @@ export function useCardSize(ref) {
     const fit = () => {
       const cs = getComputedStyle(el);
       const gap = parseFloat(cs.getPropertyValue('--deck-gap')) || 0;
-      const h = (el.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0) - gap) / 2;
+      // (fork) a short landscape phone lays the deck out in one row (css/screens/loadout.css, max-height 520 px):
+      // the cards then take the whole deck's height, not half of it
+      const grid = el.querySelector('.lo-tgrid');
+      const rows = grid ? Math.max(1, getComputedStyle(grid).gridTemplateRows.trim().split(/\s+/).filter(Boolean).length) : 2;
+      const rowGap = grid ? (parseFloat(getComputedStyle(grid).rowGap) || 0) : gap;
+      const h = (el.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0) - rowGap * (rows - 1)) / rows;
       if (h > 0) el.style.setProperty('--card-h', `${Math.floor(h)}px`);
     };
     fit();

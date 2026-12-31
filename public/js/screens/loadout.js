@@ -78,6 +78,7 @@ import { ModuleGlyph, ModuleInfo, SkillOption, SkillSection, ModuleSection, Prof
 export { ModuleGlyph, ModuleInfo, SkillOption, LoadoutGarrisons, DeckConfirm };
 // (fork) the card view's card, deck, bar and drawer: one copy, shared with the 自选编队 picker (screens/loadoutDeck.js)
 import { LevelPill, OutfitSide, DeckOpSide, DeckOpMore, DeckOpCard, GroupMark, GroupBar, GroupBarLive, useGroupDeck, DeckDrawer, DeckDetail as ForkDeckDetail, DetailsToggle, slideDetails, useDetailsSync, useOutfitView, setOutfitView, CardSide, bondsInOrder } from './loadoutDeck.js';
+import { useCardSize } from './deckScroll.js';
 import { speakSelect, touchOperator, resetLoadoutVoice } from '../ui/loadoutVoice.js';
 import { LoadoutStats, statsPreview } from '../ui/loadoutStats.js';
 export { LoadoutStats, statsPreview };
@@ -422,6 +423,7 @@ export function CustomMark({ count }) {
  */
 function DeckView({ m, list, getChess, st, selId, onPick, onChange, onDiySlot, onClearSlot = null, diySlots, diyLegal, deckRef, drawer, deckProps, filtered,
   selSlot = null, onSelSlot = () => {}, onQuickSlot = () => {}, onBlank = null }) {
+  useCardSize(deckRef);
   useDetailsSync(deckRef); // 「详情」's panels for cards drawn now (a filter, the first draw with it on)
   useNameFit(deckRef); // (fork) the names fitted to their cards (ui/nameFit.js)
   // (fork) the 时装 view: the columns show the outfits, the worn one ringed (each card's column switches on its own:
