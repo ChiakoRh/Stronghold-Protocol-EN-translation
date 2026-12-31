@@ -65,9 +65,7 @@
             "kills": 163,
             "leaks": 0,
             "lpLost": 0,
-            "manualRefreshes": undefined,
             "merges": 1,
-            "operatorBuys": undefined,
             "perfectRounds": 8,
             "refreshes": 19
           },
@@ -135,9 +133,7 @@
             "kills": 127,
             "leaks": 0,
             "lpLost": 0,
-            "manualRefreshes": undefined,
             "merges": 3,
-            "operatorBuys": undefined,
             "perfectRounds": 8,
             "refreshes": 32
           },
@@ -234,9 +230,7 @@
             "kills": 376,
             "leaks": 10,
             "lpLost": 10,
-            "manualRefreshes": undefined,
             "merges": 4,
-            "operatorBuys": undefined,
             "perfectRounds": 12,
             "refreshes": 51
           },
@@ -333,9 +327,7 @@
             "kills": 276,
             "leaks": 0,
             "lpLost": 0,
-            "manualRefreshes": undefined,
             "merges": 8,
-            "operatorBuys": undefined,
             "perfectRounds": 13,
             "refreshes": 43
           },
@@ -432,9 +424,7 @@
             "kills": 400,
             "leaks": 1,
             "lpLost": 1,
-            "manualRefreshes": undefined,
             "merges": 6,
-            "operatorBuys": undefined,
             "perfectRounds": 12,
             "refreshes": 52
           },
@@ -537,9 +527,7 @@
             "kills": 290,
             "leaks": 2,
             "lpLost": 2,
-            "manualRefreshes": undefined,
             "merges": 9,
-            "operatorBuys": undefined,
             "perfectRounds": 12,
             "refreshes": 54
           },
@@ -636,9 +624,7 @@
             "kills": 408,
             "leaks": 11,
             "lpLost": 11,
-            "manualRefreshes": undefined,
             "merges": 6,
-            "operatorBuys": undefined,
             "perfectRounds": 11,
             "refreshes": 41
           },
@@ -738,9 +724,7 @@
             "kills": 290,
             "leaks": 6,
             "lpLost": 6,
-            "manualRefreshes": undefined,
             "merges": 5,
-            "operatorBuys": undefined,
             "perfectRounds": 12,
             "refreshes": 55
           },
@@ -867,9 +851,7 @@
             "kills": 329,
             "leaks": 0,
             "lpLost": 0,
-            "manualRefreshes": undefined,
             "merges": 6,
-            "operatorBuys": undefined,
             "perfectRounds": 13,
             "refreshes": 49
           },
@@ -919,9 +901,7 @@
             "kills": 337,
             "leaks": 0,
             "lpLost": 0,
-            "manualRefreshes": undefined,
             "merges": 6,
-            "operatorBuys": undefined,
             "perfectRounds": 13,
             "refreshes": 39
           },
@@ -1046,9 +1026,7 @@
             "kills": 290,
             "leaks": 26,
             "lpLost": 20,
-            "manualRefreshes": undefined,
             "merges": 6,
-            "operatorBuys": undefined,
             "perfectRounds": 9,
             "refreshes": 55
           },
@@ -1351,9 +1329,7 @@
             "kills": 277,
             "leaks": 10,
             "lpLost": 0,
-            "manualRefreshes": undefined,
             "merges": 6,
-            "operatorBuys": undefined,
             "perfectRounds": 11,
             "refreshes": 44
           },
@@ -1397,9 +1373,7 @@
             "kills": 283,
             "leaks": 0,
             "lpLost": 0,
-            "manualRefreshes": undefined,
             "merges": 5,
-            "operatorBuys": undefined,
             "perfectRounds": 13,
             "refreshes": 45
           },
@@ -1441,9 +1415,7 @@
             "kills": 293,
             "leaks": 0,
             "lpLost": 0,
-            "manualRefreshes": undefined,
             "merges": 9,
-            "operatorBuys": undefined,
             "perfectRounds": 13,
             "refreshes": 55
           },
@@ -1485,9 +1457,7 @@
             "kills": 289,
             "leaks": 0,
             "lpLost": 0,
-            "manualRefreshes": undefined,
             "merges": 6,
-            "operatorBuys": undefined,
             "perfectRounds": 13,
             "refreshes": 50
           },
@@ -1639,9 +1609,7 @@
             "kills": 285,
             "leaks": 10,
             "lpLost": 10,
-            "manualRefreshes": undefined,
             "merges": 8,
-            "operatorBuys": undefined,
             "perfectRounds": 8,
             "refreshes": 42
           },
@@ -1684,9 +1652,7 @@
             "kills": 206,
             "leaks": 46,
             "lpLost": 37,
-            "manualRefreshes": undefined,
             "merges": 4,
-            "operatorBuys": undefined,
             "perfectRounds": 5,
             "refreshes": 53
           },
@@ -1731,9 +1697,7 @@
             "kills": 224,
             "leaks": 40,
             "lpLost": 23,
-            "manualRefreshes": undefined,
             "merges": 4,
-            "operatorBuys": undefined,
             "perfectRounds": 6,
             "refreshes": 35
           },
@@ -1872,9 +1836,7 @@
             "kills": 249,
             "leaks": 28,
             "lpLost": 5,
-            "manualRefreshes": undefined,
             "merges": 6,
-            "operatorBuys": undefined,
             "perfectRounds": 6,
             "refreshes": 47
           },
@@ -1916,9 +1878,7 @@
             "kills": 284,
             "leaks": 7,
             "lpLost": 7,
-            "manualRefreshes": undefined,
             "merges": 9,
-            "operatorBuys": undefined,
             "perfectRounds": 11,
             "refreshes": 45
           },
@@ -2044,9 +2004,7 @@
             "kills": 375,
             "leaks": 0,
             "lpLost": 0,
-            "manualRefreshes": undefined,
             "merges": 8,
-            "operatorBuys": undefined,
             "perfectRounds": 13,
             "refreshes": 48
           },
@@ -2187,9 +2145,7 @@
             "kills": 271,
             "leaks": 0,
             "lpLost": 0,
-            "manualRefreshes": undefined,
             "merges": 7,
-            "operatorBuys": undefined,
             "perfectRounds": 13,
             "refreshes": 70
           },
@@ -2247,9 +2203,7 @@
             "kills": 271,
             "leaks": 0,
             "lpLost": 0,
-            "manualRefreshes": undefined,
             "merges": 6,
-            "operatorBuys": undefined,
             "perfectRounds": 13,
             "refreshes": 44
           },
@@ -2375,9 +2329,7 @@
             "kills": 268,
             "leaks": 36,
             "lpLost": 0,
-            "manualRefreshes": undefined,
             "merges": 3,
-            "operatorBuys": undefined,
             "perfectRounds": 12,
             "refreshes": 36
           },
@@ -2420,9 +2372,7 @@
             "kills": 330,
             "leaks": 0,
             "lpLost": 0,
-            "manualRefreshes": undefined,
             "merges": 7,
-            "operatorBuys": undefined,
             "perfectRounds": 13,
             "refreshes": 52
           },
@@ -2561,9 +2511,7 @@
             "kills": 310,
             "leaks": 0,
             "lpLost": 0,
-            "manualRefreshes": undefined,
             "merges": 5,
-            "operatorBuys": undefined,
             "perfectRounds": 13,
             "refreshes": 64
           },
@@ -2606,9 +2554,7 @@
             "kills": 278,
             "leaks": 21,
             "lpLost": 0,
-            "manualRefreshes": undefined,
             "merges": 6,
-            "operatorBuys": undefined,
             "perfectRounds": 11,
             "refreshes": 45
           },
@@ -2759,9 +2705,7 @@
             "kills": 408,
             "leaks": 2,
             "lpLost": 0,
-            "manualRefreshes": undefined,
             "merges": 6,
-            "operatorBuys": undefined,
             "perfectRounds": 12,
             "refreshes": 47
           },
@@ -2804,9 +2748,7 @@
             "kills": 361,
             "leaks": 19,
             "lpLost": 0,
-            "manualRefreshes": undefined,
             "merges": 6,
-            "operatorBuys": undefined,
             "perfectRounds": 11,
             "refreshes": 42
           },
@@ -2943,9 +2885,7 @@
             "kills": 312,
             "leaks": 0,
             "lpLost": 0,
-            "manualRefreshes": undefined,
             "merges": 6,
-            "operatorBuys": undefined,
             "perfectRounds": 13,
             "refreshes": 47
           },
@@ -2988,9 +2928,7 @@
             "kills": 266,
             "leaks": 11,
             "lpLost": 0,
-            "manualRefreshes": undefined,
             "merges": 5,
-            "operatorBuys": undefined,
             "perfectRounds": 11,
             "refreshes": 48
           },
@@ -3141,9 +3079,7 @@
             "kills": 389,
             "leaks": 7,
             "lpLost": 5,
-            "manualRefreshes": undefined,
             "merges": 6,
-            "operatorBuys": undefined,
             "perfectRounds": 11,
             "refreshes": 47
           },
@@ -3185,9 +3121,7 @@
             "kills": 363,
             "leaks": 17,
             "lpLost": 10,
-            "manualRefreshes": undefined,
             "merges": 6,
-            "operatorBuys": undefined,
             "perfectRounds": 11,
             "refreshes": 42
           },

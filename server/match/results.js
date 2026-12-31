@@ -197,7 +197,6 @@ export function buildResult(m, outcome) {
         refreshes: ps.stats.refreshes, merges: ps.stats.merges, itemsEquipped: ps.stats.itemsEquipped,
         bossDamage: Math.round(ps.stats.bossDamage), activatedLayers: ps.activatedLayers(), lpLost: ps.stats.lpLost,
         perfectRounds: ps.stats.perfectRounds,
-        manualRefreshes: ps.stats.manualRefreshes, operatorBuys: ps.stats.operatorBuys,
         // rlbot #197 I2: per-operator Final Assault / Hidden Core damage, only when a boss round was fought
         ...(ps.stats.faUnitStats.length ? { faUnitStats: ps.stats.faUnitStats } : {}),
       },
