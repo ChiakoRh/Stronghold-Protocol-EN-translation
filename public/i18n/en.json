@@ -3763,5 +3763,7 @@
   "每局模拟开始时会随机抽取部分盟约，这些盟约所含干员阵容不完整：<@autochess.dgreen>所属盟约全部被抽取的干员不会出现在调度中心内</>，被抽取的盟约仍可通过其他盟约的干员或装备激活。": "Each simulation draws some Alliances at random, and those Alliances cannot field their full lineups: <@autochess.dgreen>Operators whose Alliances were all drawn never appear in the Dispatch Center</>. A drawn Alliance can still be activated by Operators of other Alliances or by Equipment.",
   "不保存": "Don't Save",
   "保存修改？": "Save changes?",
-  "这一阶的自选干员有未确认的修改。": "This tier's Custom Squad Operators have unconfirmed changes."
+  "这一阶的自选干员有未确认的修改。": "This tier's Custom Squad Operators have unconfirmed changes.",
+  "已自动恢复上一局的房间规则": "Lobby rules automatically restored from your last match",
+  "已选择 {cheats} 项作弊、{risk} 风险和 {other} 项其他自定义": "{cheats} cheats, {risk} risk, and {other} other customizations selected"
 }
