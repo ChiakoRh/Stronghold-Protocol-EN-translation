@@ -25,6 +25,8 @@ const MAX_FILE = 4 * 1024 * 1024;
 export const BOT_BUDGET_FILES = Object.freeze(['public/js/battle/botHost.js', 'public/js/battle/botWorker.js']);
 /** Where an added line can add server traffic or load outside server/: shipped shared, page and script code. */
 const LINE_SCOPES = [/^shared\//, /^public\/js\//, /^scripts\//];
+/** Paths the rule can read: touchReasons only looks at these plus changes/*.md fragments (keeps huge merges under MAX_BYTES). */
+const DIFF_PATHS = ['server/', 'shared/', 'public/js/', 'scripts/', 'changes/'];
 /** Added-line patterns, each [reason, regex]. */
 export const LINE_TRIGGERS = Object.freeze([
   ['sends over the WebSocket (.send / broadcast)', /\.send\s*\(|\bbroadcast\w*\s*\(/],
@@ -109,7 +111,7 @@ export function check({ base = 'dev-0.2', head = 'HEAD', worktree = false, root 
   if (worktree && headSha !== sha('HEAD')) throw new Error('--worktree needs head = HEAD');
   const mb = git(['merge-base', baseSha, headSha], root).trim();
   const range = worktree ? [mb] : [mb, headSha];
-  const diff = parseDiff(git(['diff', '-U0', '--no-color', '--no-ext-diff', '--no-renames', ...range], root));
+  const diff = parseDiff(git(['diff', '-U0', '--no-color', '--no-ext-diff', '--no-renames', ...range, '--', ...DIFF_PATHS], root));
   if (worktree) {
     for (const f of git(['ls-files', '--others', '--exclude-standard'], root).split('\n').filter(Boolean)) {
       const p = join(root, f);
