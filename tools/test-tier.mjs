@@ -90,6 +90,9 @@ export const SLOW_TEST_FILES = [
 /** --quick: a file outside SLOW_TEST_FILES whose tests took longer than this gets a warning. */
 export const SLOW_WARN_SECONDS = 20;
 
+/** A file with no test event for this long is flagged as hung (the watchdog above; 2027-01-01 quick job hung 58 min). */
+export const STALL_WARN_SECONDS = 600;
+
 /**
  * @param {string[]} argv
  * @returns {{ quick: boolean, shard: { index: number, total: number } | null, help: boolean }}
@@ -162,6 +165,27 @@ export async function main(argv = process.argv.slice(2)) {
     const f = path.relative(ROOT, d.file).split(path.sep).join('/');
     msByFile.set(f, (msByFile.get(f) || 0) + (d.details?.duration_ms || 0));
   });
+  // A runner (or SP_TEST_PROGRESS=1) also watches for a hung file: the composed TAP never prints file paths, so a
+  // file that stops producing events is invisible until the job times out. STALL_WARN_SECONDS after its last event
+  // the watchdog names it in the log (a warning annotation, which never fails the run, like slowUnlisted).
+  if (process.env.SP_TEST_PROGRESS || process.env.GITHUB_ACTIONS) {
+    const lastByFile = new Map();
+    const warned = new Set();
+    const touch = (d) => { if (d?.file) lastByFile.set(d.file, Date.now()); };
+    for (const ev of ['test:enqueue', 'test:dequeue', 'test:start', 'test:pass', 'test:fail']) stream.on(ev, touch);
+    setInterval(() => {
+      const now = Date.now();
+      for (const [f, t] of lastByFile) {
+        const rel = path.relative(ROOT, f).split(path.sep).join('/');
+        const s = Math.round((now - t) / 1000);
+        if (s >= STALL_WARN_SECONDS && !warned.has(rel)) {
+          warned.add(rel);
+          const msg = `${rel} produced no test events for ${s} s: a hung file (the run never ends while it runs)`;
+          console.log(process.env.GITHUB_ACTIONS ? `::warning file=${rel},title=stalled test file::${msg}` : `warning: ${msg}`);
+        }
+      }
+    }, 60_000).unref();
+  }
   // the reporter `node --test` picks: spec on a terminal, TAP otherwise (a CI log)
   const out = process.stdout.isTTY ? stream.compose(new spec()) : stream.compose(tap);
   await new Promise((resolve, reject) => { out.pipe(process.stdout, { end: false }); out.on('end', resolve); out.on('error', reject); });
