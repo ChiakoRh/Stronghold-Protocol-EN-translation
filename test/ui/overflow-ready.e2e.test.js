@@ -15,8 +15,8 @@ describe('Regulation Ready with overflow', { skip: !enabled && 'set SP_E2E and b
     const puppeteer = (await import('puppeteer-core')).default;
     srv = await startServer({ host: '127.0.0.1', port: 0, quiet: true, clientBuild: false,
       workers: 0, roomWorkers: 0, matchWorkers: 0, userFile: ':memory:', assetIndex: false, serverConfigFile: false, announcementsFile: null });
-    browser = await puppeteer.launch({ args: ['--mute-audio'], browser: firefox ? 'firefox' : 'chrome', executablePath: executable, headless: true,
-      args: firefox ? [] : ['--no-sandbox', '--no-proxy-server'],
+    browser = await puppeteer.launch({ browser: firefox ? 'firefox' : 'chrome', executablePath: executable, headless: true,
+      args: firefox ? ['--mute-audio'] : ['--no-sandbox', '--no-proxy-server', '--mute-audio'],
       extraPrefsFirefox: { 'dom.ipc.processCount': 2, 'dom.ipc.processPrelaunch.enabled': false, 'fission.autostart': false } });
     if (firefox) await browser.newPage();
     mkdirSync(out, { recursive: true });
