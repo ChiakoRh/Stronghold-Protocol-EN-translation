@@ -153,7 +153,7 @@ jobs:
     needs: [open-pr]
     if: ${{ !cancelled() && ((github.event_name == 'pull_request' && github.base_ref != 'dev-0.2') || (needs.open-pr.result != 'skipped' && needs.open-pr.outputs.covered != 'yes')) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75  # quick tier on merged M1 tree can exceed 45 min
     env:
       SP_E2E: '0'
       SP_REAL_E2E: '0'
