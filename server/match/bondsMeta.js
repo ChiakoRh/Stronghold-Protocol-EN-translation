@@ -42,7 +42,8 @@ export function pieceBonds(gd, piece, rules = null) {
   const c = gd.chess(piece.id);
   const out = c && Array.isArray(c.bonds) ? c.bonds.slice() : [];
   const items = Array.isArray(piece.items) ? piece.items : [];
-  if (items.length === 0) return out; // perf: nothing to pair (grantedBondsByMorph of an empty list yields nothing)
+  const granted = Array.isArray(piece.grantedBonds) ? piece.grantedBonds : null;
+  if (items.length === 0 && !granted?.length) return out; // perf: nothing to pair/grant
   const mode = ruleOption(rules, 'morphPairing');
   const free = !!(c && c.module && c.module.active && modZOf(c.module.id)?.isoFree);   // Mod Z Phantom: no Damazti Isomorph needed
   for (const b of grantedBondsByMorph(items, (id) => gd.item(id), { mode, bondOk: (id) => !!gd.bond(id), free })) {
