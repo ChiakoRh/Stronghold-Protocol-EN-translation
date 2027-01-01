@@ -295,7 +295,7 @@ test('config.tips: no version says leaders take no 侵蚀; 22 tips in both 第�
     assert.equal(at, tips.length - 1, `${v.id}: the Hidden Core tip is the last one`);
     assert.match(en[at].tip, /Hidden Core/, v.id);
   }
-  assert.deepEqual(counts, { act2autochess: 21, 'act2autochess@V2_1': 21, act1autochess: 22, 'act1autochess@V1_1': 22 });
+  assert.deepEqual(counts, { act2autochess: 21, 'act2autochess@V2_1': 21, act1autochess: 23, 'act1autochess@V1_1': 23, 'act3autochess@V3_1': 21, 'act3autochess@V3_1_1': 21 });
 });
 
 test('config.tips: the official gameTipsList without that tip, in its order', { skip: process.env.DATA_DIR && 'DATA_DIR set' }, async (t) => {
