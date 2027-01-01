@@ -63,7 +63,9 @@ export function pieceBonds(gd, piece, rules = null) {
  */
 const PIECE_INFO = new WeakMap();
 function pieceInfo(gd, p, rules) {
-  if (!(Array.isArray(p.items) && p.items.length)) {
+  const hasItems = Array.isArray(p.items) && p.items.length > 0;
+  const hasGranted = Array.isArray(p.grantedBonds) && p.grantedBonds.length > 0;
+  if (!hasItems && !hasGranted) {
     const rec = gd.chess(p.id);
     if (rec) { // the second guard (see above): an entry is valid while the id resolves to the record it was built from
       let m = PIECE_INFO.get(gd);
