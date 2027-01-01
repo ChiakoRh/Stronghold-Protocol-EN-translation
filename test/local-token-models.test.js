@@ -56,7 +56,7 @@ function localManifest(ids, drop = null) {
 describe('the 自选 summon models from the local client are an optional overlay', () => {
   test('the committed metadata: the TOKEN_SPINES of extract.py, each a skeleton + same-stem atlas + pages, its roles on its own clips', () => {
     assert.equal(IDS.length, 44);   // (fork, 2026-12-14) + 维娜·维多利亚's 黄金誓约 (token_10040_siege2_vlion), plus the regulation-only summons
-    if (TOKEN_SPINES) assert.deepEqual(IDS, [...TOKEN_SPINES, 'token_10018_robrta_mach', 'token_10037_mitm_trshrb', 'token_10073_morphs_ghost'].sort(),
+    if (TOKEN_SPINES) assert.deepEqual(IDS, [...new Set([...TOKEN_SPINES, 'token_10018_robrta_mach', 'token_10037_mitm_trshrb', 'token_10073_morphs_ghost'])].sort(),
       'the default extraction list plus regulation-only summons and 卡尔顿 (extracted, not in TOKEN_SPINES)');
     for (const id of IDS) {
       const m = COMMITTED[id];
