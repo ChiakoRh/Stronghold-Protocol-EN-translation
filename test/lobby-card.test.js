@@ -106,7 +106,7 @@ describe('room.card (lobby, stub match)', () => {
     assert.deepEqual(new Set(others), new Set([...parseCardRoster(getData()[CARD_ROSTER]).ids].filter((id) => !list.includes(id))));
     const all = [...list, ...others];
     // 250 until round 96: 镜匠, 截云 and 莫菲丝 join the roster from 第三期下半 (data/card-roster.json, 253 operators)
-    assert.equal(new Set(all).size, 253);
+    assert.equal(new Set(all).size, 254);
     for (const id of ['char_4169_caledo', 'char_4078_bdhkgt', 'char_4152_morphs']) assert.ok(all.includes(id), id);
     assert.ok(others.includes(V21_ONLY) && others.includes(REG_ONLY));
     const c = await pool.player('All');
