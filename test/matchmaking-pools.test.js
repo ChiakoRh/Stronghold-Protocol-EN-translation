@@ -314,7 +314,8 @@ describe('lobby: versions', () => {
       const st = h.got(a, 'queue.state').at(-1);
       assert.equal(st.difficulty, 'ABYSS');
       assert.deepEqual(st.versions, ALL, 'no version dropped');
-      assert.deepEqual(st.at, Object.fromEntries(ALL.filter((v) => v !== DEFAULT_VERSION).map((v) => [v, 'HARD'])));
+      const abyss = (v) => !!(getVersionData(v).config?.modes?.mode_multi_abyss);
+      assert.deepEqual(st.at, Object.fromEntries(ALL.filter((v) => v !== DEFAULT_VERSION && !abyss(v)).map((v) => [v, 'HARD'])));
       // a repeat without the older versions keeps the wait and clears their difficulties
       ok(h.lobby.queueJoin(a, { difficulty: 'ABYSS', versions: [DEFAULT_VERSION] }));
       assert.equal(h.got(a, 'queue.state').at(-1).at, undefined);
