@@ -302,7 +302,6 @@ function MatchScreen() {
   const spectator = useStore((s) => isSpectating(s.room, s.me.playerId));
   const chat = useChatBox({ pub, priv: spectator ? null : priv, myId, online: conn.status === 'online' });
   const playerSettings = useSettings();
-  const metricsSetting = playerSettings.combatMetrics === true;
   // the installed official theme's pack (乌萨斯齐心团 / 可露希尔), every version: its bond rings and avatar badges (§37.205:
   // the discs stayed mint in 盟约, the owner 2026-11-14 「官方用不同的主题局内盟约层数的圆形图标颜色也是不一样的」), and since
   // §37.206 its round, result and 联防 banners too (ui/prefab/banners.js) — the 规程 themes in full on 盟约
