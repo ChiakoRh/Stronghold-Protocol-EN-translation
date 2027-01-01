@@ -27,7 +27,7 @@ for (const [engine, executablePath] of engines) test(`${engine}: a waiting-room 
   const errorStacks = [];
   const launcher = { launch: async (opts) => {
     const browser = await puppeteer.launch({ ...opts, executablePath,
-      ...(engine === 'firefox' ? { browser: 'firefox', args: [] } : {}) });
+      ...(engine === 'firefox' ? { browser: 'firefox', args: ['--mute-audio'] } : {}) });
     for (const page of await browser.pages()) page.on('pageerror', (e) => errorStacks.push(e.stack || String(e)));
     return browser;
   } };

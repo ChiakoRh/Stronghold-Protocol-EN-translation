@@ -106,7 +106,7 @@ test('import has its own dialog that requests nothing on opening; imported art i
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sp-asset-import-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const { default: puppeteer } = await import('puppeteer-core');
-  const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
+  const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--mute-audio'] });
   t.after(() => browser.close());
   const page = await browser.newPage();
   await seedReleaseRead(page); // the title's own controls: no release notes nor entry film over them

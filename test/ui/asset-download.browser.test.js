@@ -57,7 +57,7 @@ test('homepage download, visible failure/retry, pause, cache reuse, and the reso
   });
   t.after(() => srv.close());
   const { default: puppeteer } = await import('puppeteer-core');
-  const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'] });
+  const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--mute-audio'] });
   t.after(() => browser.close());
   const page = await browser.newPage();
   await seedReleaseRead(page);

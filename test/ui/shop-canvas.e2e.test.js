@@ -93,7 +93,7 @@ test('in-game canvas shop follows UI size and keeps its backdrop and targets', {
   const server = await startServer({ port: 0, host: '127.0.0.1', quiet: true, versions: { enabled: 'all' } });
   const browser = await puppeteer.launch({
     executablePath: CHROME, headless: true,
-    args: ['--no-sandbox', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    args: ['--no-sandbox', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio'],
   });
   const page = await browser.newPage();
   const problems = [];
@@ -202,7 +202,7 @@ test('canvas shop: hotspots on top, fold state, accessibility and context loss a
   const browser = await puppeteer.launch({
     executablePath: CHROME,
     headless: true,
-    args: ['--no-sandbox', '--no-first-run', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+    args: ['--no-sandbox', '--no-first-run', '--force-device-scale-factor=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio'],
   });
   const problems = [];
   const open = async (width, height) => {
